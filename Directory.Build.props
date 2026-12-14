@@ -1,0 +1,81 @@
+<Project>
+
+  <!--
+    リポジトリ共通のビルド設定。
+    - 版は git のタグ（v0.1.13 の形）から MinVer が決める。
+      ここに <Version> を書かない。タグの付いたコミットはその版、タグより後のコミットは
+      次の PATCH の開発版（0.1.13-alpha.0.3 の形。末尾はタグからのコミット数）になる。
+      AssemblyVersion（MAJOR.0.0.0）・FileVersion（MAJOR.MINOR.PATCH.0）・InformationalVersion
+      （完全な版）も MinVer が埋める。どれもタグから版を決める方針と同じ形。
+    - CA1416 のエラー昇格により、Spellbook.Core が Windows 固有 API を参照した時点で
+      ビルドを失敗させる。
+  -->
+
+  <PropertyGroup>
+    <MinVerTagPrefix>v</MinVerTagPrefix>
+    <!--
+      .NET 8 以降の SDK は既定で InformationalVersion の後ろに「+<40 桁のコミットハッシュ>」を
+      付け、それがエクスプローラーの詳細タブの「製品バージョン」に出る。版だけにして、
+      ハッシュは下の SpellbookEmbedSourceRevision で別の属性へ入れる。
+    -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 版は Directory.Packages.props で管理する。ビルド時にだけ使い、依存として外へ出さない。 -->
+    <PackageReference Include="MinVer" PrivateAssets="all" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- プラットフォーム互換性アナライザー。TreatWarningsAsErrors を外しても昇格を維持する。 -->
+    <WarningsAsErrors>$(WarningsAsErrors);CA1416</WarningsAsErrors>
+    <WarningsNotAsErrors></WarningsNotAsErrors>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- 会社名は発行元と同じくサイト名。installer/Spellbook.iss の AppPublisher も同じ値。 -->
+    <Company>dlpd.me</Company>
+    <Product>Spellbook</Product>
+    <!-- 名義はサイト名。LICENSE と installer/Spellbook.iss の AppCopyright も同じ値。 -->
+    <Copyright>Copyright (c) 2026 dlpd.me</Copyright>
+    <NeutralLanguage>ja-JP</NeutralLanguage>
+  </PropertyGroup>
+
+  <!--
+    詳細タブの「製品名」に動作環境を出す。x64 と ARM64 の配布物を見分けるため。
+    RuntimeIdentifier は発行時の -r で決まる。RID なしのビルド（開発・テスト）は「Spellbook」のまま。
+    「ファイルの説明」はタスク マネージャーのプロセス名にも使われるので、版も環境も付けずアセンブリ名のままにする。
+  -->
+  <PropertyGroup>
+    <Product Condition="'$(RuntimeIdentifier)' == 'win-x64'">Spellbook (x64)</Product>
+    <Product Condition="'$(RuntimeIdentifier)' == 'win-arm64'">Spellbook (ARM64)</Product>
+  </PropertyGroup>
+
+  <!--
+    コミットハッシュは InformationalVersion から外したので、AssemblyMetadata("SourceRevisionId") に入れる。
+    設定画面と「Spellbook について」が短縮形を出すのに使う。
+    SourceRevisionId は SDK 同梱の SourceLink が InitializeSourceControlInformation で埋める。
+    git の無い場所でのビルドでは空になり、属性を付けない。
+  -->
+  <Target Name="SpellbookEmbedSourceRevision"
+          BeforeTargets="GetAssemblyAttributes"
+          DependsOnTargets="InitializeSourceControlInformation"
+          Condition="'$(SourceControlInformationFeatureSupported)' == 'true'">
+    <ItemGroup Condition="'$(SourceRevisionId)' != ''">
+      <AssemblyMetadata Include="SourceRevisionId" Value="$(SourceRevisionId)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

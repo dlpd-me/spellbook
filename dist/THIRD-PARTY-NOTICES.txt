@@ -1,0 +1,102 @@
+THIRD-PARTY NOTICES
+===================
+
+Spellbook は次のコンポーネントを含んでいます。
+各コンポーネントの著作権は、それぞれの権利者に帰属します。
+
+
+.NET Runtime / .NET Libraries
+-----------------------------
+Copyright (c) .NET Foundation and Contributors
+License: MIT
+https://github.com/dotnet/runtime/blob/main/LICENSE.TXT
+
+自己完結型の配布のため、.NET ランタイムを同梱しています。
+
+
+Windows App SDK (WinUI 3)
+-------------------------
+Copyright (c) Microsoft Corporation
+License: Microsoft Software License Terms（MICROSOFT WINDOWS APP SDK）
+全文: 同梱の WindowsAppSDK-LICENSE.txt
+https://www.nuget.org/packages/Microsoft.WindowsAppSDK/2.4.0/License
+第三者のソフトウェアの通知: 同梱の WindowsAppSDK-NOTICE.txt
+
+GitHub で公開されているソースコードは MIT ライセンスですが、Spellbook が同梱している
+バイナリ（NuGet パッケージのもの）には上記の Microsoft の使用許諾条件が適用されます。
+
+以下を含みます。
+  Microsoft.WindowsAppSDK
+  Microsoft.WindowsAppSDK.Base
+  Microsoft.WindowsAppSDK.Foundation
+  Microsoft.WindowsAppSDK.InteractiveExperiences
+  Microsoft.WindowsAppSDK.WinUI
+  Microsoft.WindowsAppSDK.DWrite
+  Microsoft.WindowsAppSDK.Runtime
+  Microsoft.Windows.SDK.BuildTools
+
+
+Microsoft.Data.Sqlite
+---------------------
+Copyright (c) .NET Foundation and Contributors
+License: MIT
+https://github.com/dotnet/efcore/blob/main/LICENSE.txt
+
+
+SQLitePCLRaw
+------------
+Copyright (c) Eric Sink and Contributors
+License: Apache License 2.0
+https://github.com/ericsink/SQLitePCL.raw/blob/master/LICENSE.TXT
+
+
+SQLite
+------
+SQLite はパブリックドメインです。
+https://www.sqlite.org/copyright.html
+
+  The author disclaims copyright to this source code. In place of a legal
+  notice, here is a blessing:
+    May you do good and not evil.
+    May you find forgiveness for yourself and forgive others.
+    May you share freely, never taking more than you give.
+
+
+Microsoft.Extensions.*
+----------------------
+Copyright (c) .NET Foundation and Contributors
+License: MIT
+https://github.com/dotnet/runtime/blob/main/LICENSE.TXT
+
+以下を含みます。
+  Microsoft.Extensions.DependencyInjection
+  Microsoft.Extensions.Logging
+
+
+MIT License 全文
+----------------
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+Apache License 2.0
+------------------
+
+全文は次を参照してください。
+https://www.apache.org/licenses/LICENSE-2.0

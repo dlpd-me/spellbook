@@ -1,0 +1,365 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Spellbook.App.SettingsWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <!--
+        設定画面。**左のサイドバーで節を選び、右に 1 つだけ出す**。
+        以前は 7 節を 1 ページに積んでいたが、節が増えて縦に伸びすぎた。
+
+        状態表示と版はサイドバーの外（下段）に置く。**どの節を見ていても出る必要がある**
+        （CSV の取り込みは「データ」、アプリ一覧の走査は「アプリ一覧」から始まるが、
+        終わるころには別の節を見ているかもしれない）。
+    -->
+    <Grid Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="200" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!--
+            節の一覧。**並びは右の内容と同じ順**にする。
+            項目を足すときは、ここと右の `StackPanel` の両方へ同じ位置で足す。
+        -->
+        <ListView
+            x:Name="SectionList"
+            Grid.Row="0"
+            Grid.Column="0"
+            Padding="8,12"
+            SelectionMode="Single"
+            SelectionChanged="OnSectionChanged"
+            AutomationProperties.Name="設定の分類">
+            <ListViewItem Content="全般" />
+            <ListViewItem Content="テーマ" />
+            <ListViewItem Content="ショートカット" />
+            <ListViewItem Content="最近使ったファイル" />
+            <ListViewItem Content="お気に入り" />
+            <ListViewItem Content="アプリ一覧" />
+            <ListViewItem Content="フォルダパネル" />
+            <ListViewItem Content="データ" />
+        </ListView>
+
+        <!-- 区切り。サイドバーと内容の境目を 1 本だけ引く。 -->
+        <Border
+            Grid.Row="0"
+            Grid.Column="0"
+            Width="1"
+            HorizontalAlignment="Right"
+            Background="{ThemeResource CardStrokeColorDefaultBrush}" />
+
+        <ScrollViewer Grid.Row="0" Grid.Column="1">
+            <StackPanel Padding="20" Spacing="20">
+
+            <!-- ===== 全般 ===== -->
+            <StackPanel x:Name="GeneralSection" Spacing="8">
+                <TextBlock Text="全般" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                <CheckBox
+                    x:Name="LaunchAtLoginCheck"
+                    Content="Windows へのログイン時に起動する"
+                    Checked="OnLaunchAtLoginChanged"
+                    Unchecked="OnLaunchAtLoginChanged" />
+                <CheckBox
+                    x:Name="KeepSearchTextCheck"
+                    Content="画面再表示時に検索キーワードをクリアしない"
+                    Checked="OnKeepSearchTextChanged"
+                    Unchecked="OnKeepSearchTextChanged" />
+                <CheckBox
+                    x:Name="ClearWithEscapeCheck"
+                    Content="Esc キーで検索キーワードをクリアする"
+                    Checked="OnClearWithEscapeChanged"
+                    Unchecked="OnClearWithEscapeChanged" />
+
+                <!-- 既定モード。Esc の戻り先でもある。 -->
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="起動時に表示するモード" VerticalAlignment="Center" />
+                    <ComboBox
+                        x:Name="DefaultModeCombo"
+                        MinWidth="180"
+                        SelectionChanged="OnDefaultModeChanged">
+                        <ComboBoxItem Content="Recent Files" />
+                        <ComboBoxItem Content="アプリ" />
+                        <ComboBoxItem Content="お気に入り" />
+                    </ComboBox>
+                </StackPanel>
+                <TextBlock
+                    FontSize="12"
+                    Margin="0,-4,0,0"
+                    TextWrapping="Wrap"
+                    Text="初期化して再表示するときはこのモードで始まる。切り替えは /recent、/app、/favorites。"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                <!-- 再表示時の初期化タイマー。 -->
+                <CheckBox
+                    x:Name="ResetTimerCheck"
+                    Content="しばらく使わなかったら、再表示時に初期化する"
+                    Checked="OnResetTimerChanged"
+                    Unchecked="OnResetTimerChanged" />
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="28,-4,0,0">
+                    <TextBlock Text="初期化までの時間" VerticalAlignment="Center" />
+                    <ComboBox
+                        x:Name="ResetTimerMinutesCombo"
+                        MinWidth="110"
+                        SelectionChanged="OnResetTimerMinutesChanged">
+                        <ComboBoxItem Content="1 分" />
+                        <ComboBoxItem Content="2 分" />
+                        <ComboBoxItem Content="3 分" />
+                        <ComboBoxItem Content="4 分" />
+                        <ComboBoxItem Content="5 分" />
+                    </ComboBox>
+                </StackPanel>
+                <TextBlock
+                    FontSize="12"
+                    Margin="28,-4,0,0"
+                    TextWrapping="Wrap"
+                    Text="既定はオフ。オンにすると、閉じてからこの時間が過ぎた再表示は、キーワードもモードも持ち越さない。"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+
+            <!-- ===== テーマ===== -->
+            <StackPanel x:Name="ThemeSection" Spacing="8" Visibility="Collapsed">
+                <TextBlock Text="テーマ" Style="{ThemeResource SubtitleTextBlockStyle}" />
+
+                <!--
+                    選択肢は ThemeCatalog の並びでコードが入れる。ここへ並べると、
+                    テーマを足したときにアイコンの右クリックメニューと食い違う。
+                -->
+                <RadioButtons
+                    x:Name="ThemeChoices"
+                    AutomationProperties.Name="テーマ"
+                    SelectionChanged="OnThemeChanged" />
+                <TextBlock
+                    FontSize="12"
+                    TextWrapping="Wrap"
+                    Text="選んだ時点で反映する。メイン画面のアイコンの右クリックメニューからも選べる。トレイアイコンは Windows のタスクバーの色に従うため、この設定では変わらない。ハイコントラストを使っている間は、どのテーマでも Windows の配色になる。"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+
+            <!-- ===== ショートカット ===== -->
+            <StackPanel x:Name="HotkeySection" Spacing="8" Visibility="Collapsed">
+                <TextBlock Text="ショートカット" Style="{ThemeResource SubtitleTextBlockStyle}" />
+
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="200" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0" Text="呼び出し（グローバル）" VerticalAlignment="Center" />
+                    <TextBox Grid.Column="1" x:Name="GlobalHotkeyBox" IsReadOnly="True" />
+                    <Button Grid.Column="2" x:Name="CaptureGlobalButton" Content="変更"
+                            Click="OnCaptureGlobal" />
+                    <Button Grid.Column="3" Content="既定に戻す" Click="OnResetGlobal" />
+                </Grid>
+
+                <!-- 表示は全操作、変更は 4 つのみ。 -->
+                <ItemsControl x:Name="InAppList">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid ColumnSpacing="8" Margin="0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="200" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding DisplayName}" VerticalAlignment="Center" />
+                                <TextBox Grid.Column="1" Text="{Binding Key}" IsReadOnly="True" />
+                                <Button Grid.Column="2" Content="変更"
+                                        Tag="{Binding Name}"
+                                        IsEnabled="{Binding CanChange}"
+                                        Click="OnCaptureInApp" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock
+                    x:Name="CaptureHint"
+                    Visibility="Collapsed"
+                    Text="変更したいキーの組み合わせを押してください。Esc で取り消します。"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+
+            <!--
+                ===== 最近使ったファイル =====
+                **Recent Files モードにだけ効く設定**を集める。
+                非表示もここへ入れる。指定が効くのは Recent Files の一覧と検索だけで、
+                お気に入りには適用しない（要件「お気に入り」）。
+
+                非表示は入口だけを置き、一覧は別ウィンドウで出す。
+                指定は数百件まで育ち得るため、絞り込みを持つ一覧はここに収まらない。
+            -->
+            <StackPanel x:Name="RecentFilesSection" Spacing="8" Visibility="Collapsed">
+                <TextBlock Text="最近使ったファイル" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                <CheckBox
+                    x:Name="FilesOnlyCheck"
+                    Content="既定でファイルのみを表示・検索する"
+                    Checked="OnFilesOnlyChanged"
+                    Unchecked="OnFilesOnlyChanged" />
+                <CheckBox
+                    x:Name="SearchFullPathCheck"
+                    Content="ファイル名だけではなくフルパスも検索対象にする"
+                    Checked="OnSearchFullPathChanged"
+                    Unchecked="OnSearchFullPathChanged" />
+
+                <TextBlock
+                    Text="非表示"
+                    Margin="0,12,0,0"
+                    Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                <TextBlock
+                    FontSize="12"
+                    TextWrapping="Wrap"
+                    Text="指定した対象を既定の一覧と検索から外す。/reveal で表示、/all で無視。"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button
+                        x:Name="ManageHiddenButton"
+                        Content="非表示の指定を管理…"
+                        Click="OnManageHidden" />
+                    <TextBlock
+                        x:Name="HiddenCountText"
+                        VerticalAlignment="Center"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+            </StackPanel>
+
+            <!--
+                ===== お気に入り =====
+                入口だけを置き、一覧は別ウィンドウで出す（非表示の指定と同じ）。
+                絞り込みの当て方だけはここで切り替える。
+            -->
+            <StackPanel x:Name="FavoritesSection" Spacing="8" Visibility="Collapsed">
+                <TextBlock Text="お気に入り" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                <TextBlock
+                    FontSize="12"
+                    TextWrapping="Wrap"
+                    Text="/favorites で開く一覧。表示名・パス・タグで絞り込める。"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button
+                        x:Name="ManageFavoritesButton"
+                        Content="お気に入りを管理…"
+                        Click="OnManageFavorites" />
+                    <TextBlock
+                        x:Name="FavoriteCountText"
+                        VerticalAlignment="Center"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+
+                <CheckBox
+                    x:Name="MatchTagsWithoutHashCheck"
+                    Content="お気に入りの絞り込みでタグも対象にする"
+                    Checked="OnSettingChanged"
+                    Unchecked="OnSettingChanged" />
+                <TextBlock
+                    FontSize="12"
+                    Margin="28,-4,0,0"
+                    TextWrapping="Wrap"
+                    Text="既定はオフ。オフのときは #経理 のように # を付けた語だけがタグに当たる。"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+
+            <!--
+                ===== アプリ一覧 =====
+                走査は起動時にも走る。ここは再起動を待たずに反映したいときの手動の経路。
+            -->
+            <StackPanel x:Name="AppListSection" Spacing="8" Visibility="Collapsed">
+                <TextBlock Text="アプリ一覧" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                <TextBlock
+                    x:Name="AppListSummary"
+                    FontSize="12"
+                    TextWrapping="Wrap"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="ScanAppsButton" Content="アプリ一覧を更新" Click="OnScanApps" />
+                    <Button x:Name="ResetLaunchCountsButton" Content="起動回数をリセット" Click="OnResetLaunchCounts" />
+                </StackPanel>
+            </StackPanel>
+
+            <!--
+                ===== フォルダパネル =====
+                どちらも真偽値 1 つ。非表示の指定やアプリ一覧と違い、実体は settings.json。
+            -->
+            <StackPanel x:Name="FolderPanelSection" Spacing="8" Visibility="Collapsed">
+                <TextBlock Text="フォルダパネル" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                <CheckBox
+                    x:Name="ShowHiddenFolderItemsCheck"
+                    Content="隠しファイルとシステムファイルも表示する"
+                    Checked="OnShowHiddenFolderItemsChanged"
+                    Unchecked="OnShowHiddenFolderItemsChanged" />
+                <CheckBox
+                    x:Name="KeepFolderLocationCheck"
+                    Content="閉じるまで開いていた場所を覚えておく"
+                    Checked="OnKeepFolderLocationChanged"
+                    Unchecked="OnKeepFolderLocationChanged" />
+            </StackPanel>
+
+            <!-- ===== データ ===== -->
+            <StackPanel x:Name="DataSection" Spacing="8" Visibility="Collapsed">
+                <TextBlock Text="データ" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="CSV をエクスポート" Click="OnExport" />
+                    <Button x:Name="ImportButton" Content="CSV をインポート" Click="OnImport" />
+                    <Button Content="ログフォルダを開く" Click="OnOpenLogFolder" />
+                </StackPanel>
+                <TextBlock
+                    FontSize="12"
+                    TextWrapping="Wrap"
+                    Text="CSV は Recent Files の一覧が対象。お気に入りは「お気に入り」から入出力する。"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                <!-- 設定のバックアップと復元。CSV とは別物なので節を分ける。 -->
+                <TextBlock
+                    Text="設定のバックアップ"
+                    Margin="0,8,0,0"
+                    Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="設定を書き出す" Click="OnBackupSettings" />
+                    <Button Content="設定を復元する" Click="OnRestoreSettings" />
+                </StackPanel>
+                <TextBlock
+                    FontSize="12"
+                    TextWrapping="Wrap"
+                    Text="ウィンドウの位置と大きさ、初回ポップアップの表示済みは復元しない（環境ごとの値のため）。Recent Files のデータは含まない。"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                <ProgressBar x:Name="Progress" Visibility="Collapsed" IsIndeterminate="True" />
+            </StackPanel>
+
+            </StackPanel>
+        </ScrollViewer>
+
+        <!--
+            状態表示と版。**節をまたいで出る**ので、サイドバーの外の下段に置く。
+            2 列にまたがらせて、サイドバーの下にも敷く。
+        -->
+        <StackPanel
+            Grid.Row="1"
+            Grid.Column="0"
+            Grid.ColumnSpan="2"
+            Padding="20,8,20,16"
+            Spacing="4">
+
+            <!-- 状態表示。 -->
+            <TextBlock
+                x:Name="StatusText"
+                TextWrapping="Wrap"
+                Visibility="Collapsed"
+                AutomationProperties.LiveSetting="Polite" />
+
+            <TextBlock
+                x:Name="VersionText"
+                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                Style="{ThemeResource CaptionTextBlockStyle}" />
+        </StackPanel>
+    </Grid>
+</Window>

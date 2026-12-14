@@ -1,0 +1,64 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    ViewModel の状態遷移テスト。
+    ほかのテストプロジェクト 3 つに加えて用意している。Spellbook.App の TFM が
+    net10.0-windows10.0.19041.0 のため、既存のテストプロジェクト（net10.0 / net10.0-windows）
+    からは参照できない。ViewModel は WinUI の型に依存させていないので、
+    ここでの実行に WinUI ランタイムは要らない。
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>Spellbook.App.Tests</RootNamespace>
+
+    <!--
+      Spellbook.App は Platforms が x64;ARM64 で AnyCPU を持たない。
+      AnyCPU のまま参照すると MSIX パッケージングの targets が
+      「ProcessorArchitecture neutral にはできない」で失敗する。
+      参照先と同じ Platform に揃えることで、余計なビルドフレーバーを増やさずに済む。
+      別フレーバーで参照すると、同じ obj を 2 つのビルドが奪い合って壊れる。
+    -->
+    <Platforms>x64;ARM64</Platforms>
+    <Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</Platform>
+
+    <!--
+      ソリューション経由では解決するが、このプロジェクトを直接 dotnet test したときは
+      参照先へ Platform が伝わらない。SetPlatform で明示するため、値をここで確定させる。
+    -->
+    <SpellbookAppPlatform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</SpellbookAppPlatform>
+    <SpellbookAppPlatform Condition="'$(SpellbookAppPlatform)' == ''">$(Platform)</SpellbookAppPlatform>
+
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="coverlet.collector" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Spellbook.Core\Spellbook.Core.csproj" />
+
+    <ProjectReference Include="..\..\src\Spellbook.App\Spellbook.App.csproj"
+                      SetPlatform="Platform=$(SpellbookAppPlatform)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
+      .lnk のバイト列を組み立てる道具は Spellbook.Core.Tests にある。
+      テストプロジェクトどうしは参照させたくないので、ソースだけを取り込む。
+      バイト列の唯一の情報源を 2 つに分けないため。
+    -->
+    <Compile Include="..\Spellbook.Core.Tests\ShellLinks\ShellLinkBinaryBuilder.cs"
+             Link="ShellLinks\ShellLinkBinaryBuilder.cs" />
+
+    <!-- 時間に依存するテストの共通部品。同じ理由でソースだけを取り込む。 -->
+    <Compile Include="..\Shared\ManualTimeProvider.cs" Link="ManualTimeProvider.cs" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,67 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- WinUI 3 ホスト。発行設定は下のとおり。 -->
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <RootNamespace>Spellbook.App</RootNamespace>
+    <AssemblyName>Spellbook</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>assets\spellbook.ico</ApplicationIcon>
+    <Platforms>x64;ARM64</Platforms>
+    <UseWinUI>true</UseWinUI>
+  </PropertyGroup>
+
+  <PropertyGroup Label="発行設定">
+    <WindowsPackageType>None</WindowsPackageType>
+    <!--
+      EnableMsixTooling=false にすると XAML を格納した
+      <AssemblyName>.pri が生成されず、起動時に XamlParseException で落ちる（実際に確かめた）。
+      MSIX パッケージは WindowsPackageType=None で作られないため、true でも配布方式は変わらない。
+    -->
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <PublishSingleFile>false</PublishSingleFile>
+    <PublishTrimmed>false</PublishTrimmed>
+  </PropertyGroup>
+
+  <!--
+    自己完結の指定は RID が決まっているときだけ有効にする。
+    RID なしの `dotnet build`（ソリューション一括ビルド）で RID 推論が走り、
+    PlatformTarget と食い違って NETSDK1032 になるのを避けるため。
+    発行は `dotnet publish -r win-x64` / `-r win-arm64` で行う。
+  -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <SelfContained>true</SelfContained>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <PublishReadyToRun>true</PublishReadyToRun>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Spellbook.Core\Spellbook.Core.csproj" />
+    <ProjectReference Include="..\Spellbook.Data\Spellbook.Data.csproj" />
+    <ProjectReference Include="..\Spellbook.Platform.Windows\Spellbook.Platform.Windows.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 投げっぱなしにしている処理の完了を、テストから待ち合わせるため。 -->
+    <InternalsVisibleTo Include="Spellbook.App.Tests" />
+  </ItemGroup>
+
+  <!--
+    assets/ のアイコン一式。
+    説明用の Markdown は配布物へ含めない。
+  -->
+  <ItemGroup>
+    <Content Include="assets\**" Exclude="assets\**\*.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

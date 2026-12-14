@@ -1,0 +1,208 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Spellbook.App.FavoritesWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <!--
+        お気に入りの管理（要件「お気に入り」）。
+        非表示の指定（⑨）と同じ位置づけで、設定画面には埋め込まない。
+        ツールバーとフッターは常に見える位置に固定し、一覧だけがスクロールする。
+    -->
+    <Grid
+        Padding="20"
+        RowSpacing="12"
+        Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- ===== 見出し ===== -->
+        <StackPanel Grid.Row="0" Spacing="4">
+            <TextBlock Text="お気に入り" Style="{ThemeResource SubtitleTextBlockStyle}" />
+            <TextBlock
+                FontSize="12"
+                TextWrapping="Wrap"
+                Text="ここに登録した対象が /favorites の一覧に、この順で並ぶ。"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </StackPanel>
+
+        <!--
+            ===== ツールバー =====
+            左が日々使う操作、右が入出力。
+            **端で押せないボタンは消さずに淡くする**。
+            消すと残りが左へ詰まり、同じボタンが押すたびに違う場所へ来る。
+        -->
+        <Grid Grid.Row="1" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Button
+                x:Name="AddButton"
+                Grid.Column="0"
+                Content="追加…"
+                Click="OnAddClick" />
+
+            <Button
+                x:Name="EditButton"
+                Grid.Column="1"
+                Content="編集…"
+                Click="OnEditClick" />
+
+            <Button
+                x:Name="RemoveButton"
+                Grid.Column="2"
+                Content="削除"
+                Click="OnRemoveClick" />
+
+            <Button
+                x:Name="MoveUpButton"
+                Grid.Column="3"
+                Click="OnMoveUpClick"
+                ToolTipService.ToolTip="上へ"
+                AutomationProperties.Name="上へ">
+                <FontIcon FontFamily="Segoe Fluent Icons" FontSize="14" Glyph="&#xE74A;" />
+            </Button>
+
+            <Button
+                x:Name="MoveDownButton"
+                Grid.Column="4"
+                Click="OnMoveDownClick"
+                ToolTipService.ToolTip="下へ"
+                AutomationProperties.Name="下へ">
+                <FontIcon FontFamily="Segoe Fluent Icons" FontSize="14" Glyph="&#xE74B;" />
+            </Button>
+
+            <Button
+                x:Name="ImportButton"
+                Grid.Column="6"
+                Content="読み込み…"
+                Click="OnImportClick" />
+
+            <Button
+                x:Name="ExportButton"
+                Grid.Column="7"
+                Content="書き出し…"
+                Click="OnExportClick" />
+        </Grid>
+
+        <!-- ===== 一覧（ここだけスクロールする）===== -->
+        <Grid Grid.Row="2">
+            <ListView
+                x:Name="EntryList"
+                SelectionMode="Single"
+                SelectionChanged="OnSelectionChanged"
+                DoubleTapped="OnListDoubleTapped"
+                ScrollViewer.HorizontalScrollMode="Disabled"
+                ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListView.ItemTemplate>
+                    <DataTemplate>
+                        <Grid ColumnSpacing="12" Padding="0,6">
+                            <Grid.ColumnDefinitions>
+                                <!-- 列は表示名・タグ・パスの 3 つ。日時も回数も持たない。 -->
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="180" />
+                                <ColumnDefinition Width="2*" />
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock
+                                Grid.Column="0"
+                                VerticalAlignment="Center"
+                                TextTrimming="CharacterEllipsis"
+                                Text="{Binding DisplayName}" />
+
+                            <ItemsControl
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                ItemsSource="{Binding Tags}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" Spacing="4" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border
+                                            CornerRadius="3"
+                                            Padding="6,1"
+                                            Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                                            BorderThickness="1"
+                                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                                            <TextBlock
+                                                FontSize="11"
+                                                Text="{Binding}"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <TextBlock
+                                Grid.Column="2"
+                                FontSize="12"
+                                VerticalAlignment="Center"
+                                TextTrimming="CharacterEllipsis"
+                                Text="{Binding TargetPath}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+
+            <!-- 1 件も無いときの案内。 -->
+            <TextBlock
+                x:Name="EmptyText"
+                Visibility="Collapsed"
+                VerticalAlignment="Top"
+                Margin="4,12,0,0"
+                TextWrapping="Wrap"
+                Text="お気に入りがありません。「追加…」で登録する。"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Grid>
+
+        <!-- ===== 固定（件数・状態・閉じる）===== -->
+        <Grid Grid.Row="3" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <TextBlock
+                x:Name="CountText"
+                Grid.Column="0"
+                FontSize="12"
+                VerticalAlignment="Center"
+                AutomationProperties.LiveSetting="Polite"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+            <TextBlock
+                x:Name="StatusText"
+                Grid.Column="1"
+                FontSize="12"
+                VerticalAlignment="Center"
+                TextTrimming="CharacterEllipsis"
+                AutomationProperties.LiveSetting="Polite"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+            <Button
+                Grid.Column="2"
+                Content="閉じる"
+                Click="OnCloseClick" />
+        </Grid>
+    </Grid>
+</Window>

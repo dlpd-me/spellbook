@@ -1,0 +1,37 @@
+# .NET build output
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Dd]ebug*/
+[Rr]elease/
+[Rr]elease*/
+[Aa]rtifacts/
+TestResults/
+
+# Native and package build output
+[Aa]pp[Pp]ackages/
+BundleArtifacts/
+PublishOutput/
+
+# Visual Studio, Rider, and user-specific settings
+.vs/
+.idea/
+*.user
+*.rsuser
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Local configuration and SQLite runtime files
+.env
+.env.*
+!.env.example
+*.db-shm
+*.db-wal
+
+# Generated repository metadata (Graphify is disabled for this project)
+graphify-out/
+
+# Operating-system files
+.DS_Store
+Thumbs.db

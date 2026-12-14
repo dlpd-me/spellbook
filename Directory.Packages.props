@@ -1,0 +1,42 @@
+<Project>
+
+  <!--
+    パッケージ版の中央管理。
+    Microsoft.WindowsAppSDK はメタパッケージ 1 行のみ。サブパッケージは推移的に版が固定される。
+    退避先は 1.8.260710003。
+    2.4.0 より前へ戻さない。2.3.1 が引く Microsoft.WindowsAppSDK.WinUI 2.3.0 には
+    Engineering Preview の使用許諾条件が付いており、自己完結の発行物に入る WinUI のバイナリを
+    製品版の条件で配布できない。
+  -->
+
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.WindowsAppSDK" Version="2.4.0" />
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.10" />
+    <!--
+      Microsoft.Data.Sqlite 10.0.10 が引く SQLitePCLRaw.lib.e_sqlite3 2.1.11 には
+      既知の脆弱性（NU1903 / GHSA-2m69-gcr7-jv3q）がある。推移的ピン止めで版を上げる。
+      Microsoft.Data.Sqlite が新しい SQLitePCLRaw を引くようになったら、この行を外して確認する。
+    -->
+    <PackageVersion Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.12" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.10" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.10" />
+  </ItemGroup>
+
+  <ItemGroup Label="ビルド">
+    <!-- git のタグから版を決める。Directory.Build.props で全プロジェクトへ入れる。 -->
+    <PackageVersion Include="MinVer" Version="8.0.0" />
+  </ItemGroup>
+
+  <ItemGroup Label="テスト">
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.8.1" />
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <PackageVersion Include="coverlet.collector" Version="10.0.1" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,34 @@
+# 既定: テキストは LF へ正規化し、作業ツリーでも LF で取り出す。
+# Mac と Windows で作業ツリーの改行を揃える。
+* text=auto eol=lf
+
+# --- 例外: CRLF でなければならない / CRLF が慣例のもの ---
+
+# バッチファイルは LF だと動作が不安定になる（ラベルや goto で問題が出る）
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Visual Studio が CRLF で書き戻すため、合わせて差分ノイズを防ぐ
+*.sln text eol=crlf
+
+# --- バイナリ: 改行変換も差分表示もしない ---
+
+# テスト用のショートカット。バイト列そのものが検証対象
+*.lnk binary
+
+# .lnk が指す対象。中身は使わないが、改行変換で書き換えられないようにする。
+tests/data/targetfiles/** binary
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.zip binary
+*.db  binary
+*.snk binary
+
+# Windows App SDK の使用許諾条件と第三者通知。Microsoft のパッケージに入っている
+# 原文（CRLF・UTF-8）をバイト単位でそのまま持つ。改行を変えると原文との突き合わせ
+# （App.Tests の WindowsAppSdkTermsTests）が通らなくなる。LICENSE は先頭に BOM と日本語の前置きがある
+# （Inno Setup の同意画面は BOM が無いと UTF-8 として読まない）。
+dist/WindowsAppSDK-LICENSE.txt -text
+dist/WindowsAppSDK-NOTICE.txt -text

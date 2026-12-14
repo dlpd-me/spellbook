@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Windows 非依存ロジック。
+    どのプロジェクトも参照しない。パッケージ参照も持たない。
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Spellbook.Core</RootNamespace>
+  </PropertyGroup>
+
+</Project>

@@ -1,0 +1,972 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Spellbook.App.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:domain="using:Spellbook.Core.Domain"
+    xmlns:local="using:Spellbook.App"
+    mc:Ignorable="d">
+
+    <!--
+        上から検索欄 / ヒント / 結果一覧 / 状態表示。
+        配色はシステムのテーマに追従させるため、既定のブラシ資源だけを使う。
+    -->
+    <!--
+        **行の間隔は `RowSpacing` ではなく各行の `Margin` で持つ**。
+        `RowSpacing` は中身が空の行の前後にも効くため、ヒントも待機表示も出ていない
+        平常時に、一覧の上下へ 8 ずつの死んだ余白が残っていた。
+    -->
+    <Grid x:Name="RootGrid" Padding="12,12,12,4" RowSpacing="0"
+          Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- 検索欄の左にアプリのアイコンを置く（doc/mockups の配置）。 -->
+        <Grid Grid.Row="0" ColumnSpacing="8">
+            <!--
+                列は 2 つ。**モードの識別ラベルを置いていた列は外した。**
+                いま何のモードかはアイコンだけで示す。
+            -->
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!--
+                実体は LoadAppIcon で差し込む。読めなければ列ごと畳む。
+                タイトルバーが無いため、このアイコンがウィンドウの掴み代を兼ねる。
+                縦の中央揃えは AlignAppIcon が余白で行う。`Center` は半端な画素に置くことがあり、ぼやける。
+            -->
+            <local:WindowDragHandle
+                x:Name="AppIconHandle"
+                Grid.Column="0"
+                VerticalAlignment="Top"
+                PointerPressed="OnAppIconPointerPressed"
+                PointerMoved="OnAppIconPointerMoved"
+                PointerReleased="OnAppIconPointerReleased"
+                PointerCaptureLost="OnAppIconPointerCaptureLost">
+
+                <!--
+                    右クリックのメニュー。トレイの右クリックと
+                    同じ役割をメイン画面側にも置く。**「終了」は区切り線で分ける。**
+                    押し間違えると常駐が止まり、次は自分で起動し直すことになる。
+
+                    `ContextFlyout` に置いているので、右クリックと長押しの両方で開く。
+                -->
+                <local:WindowDragHandle.ContextFlyout>
+                    <MenuFlyout Opening="OnIconMenuOpening">
+                        <MenuFlyoutItem Text="設定画面を開く" Click="OnIconMenuSettingsClick" />
+
+                        <!--
+                            テーマの切り替え。設定画面を開かずに変えられるようにする。
+                            項目は ThemeCatalog の並びでコードが作る。印はメニューを
+                            開くたびに OnIconMenuOpening が付け直す。
+                        -->
+                        <MenuFlyoutSubItem x:Name="ThemeMenu" Text="テーマ" />
+
+                        <MenuFlyoutItem Text="閉じる" Click="OnIconMenuCloseClick" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="常駐を終了" Click="OnIconMenuExitClick" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="Spellbook について" Click="OnIconMenuAboutClick" />
+                    </MenuFlyout>
+                </local:WindowDragHandle.ContextFlyout>
+
+                <!--
+                    **読み上げの名前は SyncModeIcon が入れる**。ラベルを外した以上、
+                    ここが「いま何のモードか」を持つ唯一の要素になる。`AccessibilityView` を
+                    `Raw`（ツリーから外す）にしていたのは、名前を持たない装飾だった頃の指定。
+                -->
+                <Image
+                    x:Name="AppIcon"
+                    Width="48"
+                    Height="48" />
+            </local:WindowDragHandle>
+
+            <!--
+                FontSize は実効ピクセル。26 pt = 34.667 px。
+                プレースホルダは置かない。名称は読み上げ用に残す。
+            -->
+
+            <TextBox
+                x:Name="SearchBox"
+                Grid.Column="1"
+                FontSize="34.667"
+                AcceptsReturn="False"
+                TextChanged="OnSearchTextChanged"
+                AutomationProperties.Name="検索語、または / でコマンド">
+                <!--
+                    枠線は引かず、背景の明度差だけで入力欄を示す。
+                    枠の太さは通常時とフォーカス時の両方を 0 にする。既定のスタイルは
+                    フォーカス時に下線だけ 2 へ太らせるため、片方だけでは線が残る。
+
+                    **背景は不透明な色を明示する。**既定のフォーカス時の背景は
+                    ダークで `#B31E1E1E`（ウィンドウの地 `#202020` より暗い）、ライトで白と、
+                    地との差が枠線ありきの値になっている。この画面は表示中つねに検索欄へ
+                    フォーカスがあるため、枠を消すと入力欄の輪郭が分からなくなる。
+                    通常時・ホバー時・フォーカス時の 3 つを同じ値にして、状態で見た目が
+                    揺れないようにする。
+
+                    選択範囲も**不透明な色**を指定する。既定の資源（半透明のグレー）を
+                    そのまま当てると網掛けが地の色に沈み、どこを選んでいるか分からなくなる。
+                    テーマごとに、文字色との明度差が残る値を選ぶ。
+
+                    ハイコントラストでは何も上書きしない。枠線とシステムの選択色をそのまま使う。
+                    輪郭を色の差だけで示す方法は、この配色では通らない。
+                -->
+                <TextBox.Resources>
+                    <ResourceDictionary>
+                        <ResourceDictionary.ThemeDictionaries>
+                            <!-- Default はダークテーマ。地は #202020。 -->
+                            <ResourceDictionary x:Key="Default">
+                                <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
+                                <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                                <SolidColorBrush x:Key="TextControlBackground" Color="#333333" />
+                                <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#333333" />
+                                <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#333333" />
+                                <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="#5A5A5A" />
+                            </ResourceDictionary>
+                            <!-- 地は #F3F3F3。 -->
+                            <ResourceDictionary x:Key="Light">
+                                <Thickness x:Key="TextControlBorderThemeThickness">0</Thickness>
+                                <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                                <SolidColorBrush x:Key="TextControlBackground" Color="#FFFFFF" />
+                                <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#FFFFFF" />
+                                <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#FFFFFF" />
+                                <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="#B8B8B8" />
+                            </ResourceDictionary>
+                            <ResourceDictionary x:Key="HighContrast">
+                                <SolidColorBrush
+                                    x:Key="TextControlBorderBrushFocused"
+                                    Color="{ThemeResource SystemColorHighlightColor}" />
+                                <SolidColorBrush
+                                    x:Key="TextControlSelectionHighlightColor"
+                                    Color="{ThemeResource SystemColorHighlightColor}" />
+                            </ResourceDictionary>
+                        </ResourceDictionary.ThemeDictionaries>
+                    </ResourceDictionary>
+                </TextBox.Resources>
+            </TextBox>
+        </Grid>
+
+        <!--
+            入力欄と一覧のあいだ。構文エラーのヒントと「開く」の待機表示が入る。
+            **同じ行に積む。**別の行に分けると、どちらも出ていないときの空きが 2 つぶんになる
+            （`RootGrid` の `RowSpacing` は中身が無い行にも効く）。
+        -->
+        <StackPanel x:Name="HintArea" Grid.Row="1" Margin="0,8,0,0" Visibility="Collapsed">
+
+            <!-- 構文エラー時の使用方法。通常時は非表示。 -->
+            <InfoBar
+                x:Name="HintBar"
+                IsOpen="False"
+                IsClosable="False"
+                Severity="Informational" />
+
+            <!--
+                「開く」の待機表示。**不定形。**`ShellExecute` に渡した後の
+                進み具合は取れないので、割合は出さない。押した直後は出さず、猶予
+                （`MainViewModel.OpenProgressDelay`）を過ぎてから現れる。
+            -->
+            <ProgressBar
+                x:Name="OpenProgress"
+                Height="4"
+                Margin="0,4,0,0"
+                IsIndeterminate="True"
+                Visibility="Collapsed"
+                AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+
+        <!--
+            結果一覧と 2 つのパネルを重ねる入れ物。どちらも一覧と入れ替えない。
+            詳細パネルは**右**から幅 80%で、左端 20% に一覧が残る。
+            フォルダパネルは**左**から幅 100%で、一覧を覆い隠す。
+            向きは `Ctrl+→` / `Ctrl+←` の位置の規則に合わせてある。
+        -->
+        <Grid x:Name="ContentArea" Grid.Row="2" Margin="0,8,0,0" SizeChanged="OnContentAreaSizeChanged">
+
+        <!--
+            アプリランチャーの一覧。詳細パネルのように重ねず、
+            Recent Files の一覧と入れ替える。行の作りは揃えるが、
+            日時の位置に起動回数、パスの位置に種別が入る。
+        -->
+        <ListView
+            x:Name="AppList"
+            Visibility="Collapsed"
+            SelectionMode="Single"
+            IsItemClickEnabled="False"
+            DoubleTapped="OnAppDoubleTapped"
+            SelectionChanged="OnAppSelectionChanged"
+            ContainerContentChanging="OnAppContainerContentChanging"
+            ScrollViewer.IsVerticalScrollChainingEnabled="False">
+            <ListView.ItemContainerTransitions>
+                <TransitionCollection />
+            </ListView.ItemContainerTransitions>
+            <ListView.ItemTemplate>
+                <DataTemplate>
+                    <Grid Padding="0,6" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Image
+                            x:Name="AppIconImage"
+                            Grid.Column="0"
+                            Width="24"
+                            Height="24"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AccessibilityView="Raw" />
+
+                        <StackPanel Grid.Column="1">
+                            <TextBlock
+                                FontSize="16"
+                                FontWeight="SemiBold"
+                                TextTrimming="CharacterEllipsis"
+                                Text="{Binding DisplayName}" />
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <TextBlock
+                                    FontSize="12"
+                                    Text="{Binding LaunchText}"
+                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                <TextBlock
+                                    FontSize="12"
+                                    TextTrimming="CharacterEllipsis"
+                                    Text="{Binding LocationText}"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+
+        <!--
+            お気に入りの一覧。アプリランチャーと同じく
+            Recent Files の一覧と入れ替える。行の作りは揃え、日時の位置にタグ、
+            パスの位置に対象パスが入る。
+        -->
+        <ListView
+            x:Name="FavoritesList"
+            Visibility="Collapsed"
+            SelectionMode="Single"
+            IsItemClickEnabled="False"
+            DoubleTapped="OnFavoriteDoubleTapped"
+            SelectionChanged="OnFavoriteSelectionChanged"
+            ContainerContentChanging="OnFavoriteContainerContentChanging"
+            ScrollViewer.IsVerticalScrollChainingEnabled="False">
+            <ListView.ItemContainerTransitions>
+                <TransitionCollection />
+            </ListView.ItemContainerTransitions>
+            <ListView.ItemTemplate>
+                <DataTemplate>
+                    <Grid Padding="0,6" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Image
+                            x:Name="FavoriteIconImage"
+                            Grid.Column="0"
+                            Width="24"
+                            Height="24"
+                            VerticalAlignment="Center"
+                            AutomationProperties.AccessibilityView="Raw" />
+
+                        <StackPanel Grid.Column="1">
+                            <!-- **表示名。ファイル名ではない**（要件）。 -->
+                            <TextBlock
+                                x:Name="FavoriteNameText"
+                                FontSize="16"
+                                FontWeight="SemiBold"
+                                TextTrimming="CharacterEllipsis"
+                                Text="{Binding DisplayName}" />
+
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <!--
+                                    タグ。無ければ幅を取らないので、
+                                    パスが左へ詰まる。
+                                -->
+                                <ItemsControl ItemsSource="{Binding Tags}" VerticalAlignment="Center">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal" Spacing="4" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border
+                                                CornerRadius="3"
+                                                Padding="6,1"
+                                                Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                                                BorderThickness="1"
+                                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                                                <TextBlock
+                                                    FontSize="11"
+                                                    Text="{Binding}"
+                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <TextBlock
+                                    x:Name="FavoriteLocationText"
+                                    FontSize="12"
+                                    VerticalAlignment="Center"
+                                    TextTrimming="CharacterEllipsis"
+                                    Text="{Binding LocationText}"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+
+        <!--
+            1 件も無い／絞り込み 0 件。**2 つを分ける**。
+            次にする操作が違う（登録する／絞り込みを消す）。
+        -->
+        <TextBlock
+            x:Name="FavoritesEmptyText"
+            Visibility="Collapsed"
+            VerticalAlignment="Top"
+            Padding="8,12"
+            TextWrapping="Wrap"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+        <!--
+            走査の進捗と失敗。
+            一覧の上に重ね、操作は止めない。
+        -->
+        <Border
+            x:Name="AppScanBanner"
+            Visibility="Collapsed"
+            VerticalAlignment="Top"
+            HorizontalAlignment="Right"
+            Margin="0,8,16,0"
+            CornerRadius="11"
+            Padding="12,4"
+            Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+            BorderThickness="1"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+            <TextBlock
+                x:Name="AppScanText"
+                FontSize="12"
+                AutomationProperties.LiveSetting="Polite"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Border>
+
+
+        <ListView
+            x:Name="ResultList"
+            SelectionMode="Single"
+            IsItemClickEnabled="False"
+            DoubleTapped="OnResultDoubleTapped"
+            SelectionChanged="OnResultSelectionChanged"
+            ContainerContentChanging="OnContainerContentChanging"
+            SizeChanged="OnResultListSizeChanged"
+            ScrollViewer.IsVerticalScrollChainingEnabled="False">
+            <!--
+                既定の項目遷移（AddDelete / Content / Entrance）を外す。
+                打鍵ごとの再検索で行がフェードし直すと明滅して見える。空の
+                TransitionCollection を置くことで、既定スタイルの設定を上書きする。
+            -->
+            <ListView.ItemContainerTransitions>
+                <TransitionCollection />
+            </ListView.ItemContainerTransitions>
+            <!--
+                既定の先読み（前後 4 画面分）を切る。追加読み込みは末尾の行が実体化したことを
+                契機にするため、先読みが効いていると画面外の行まで作られ、
+                スクロールしていないのに次のページを読み込んでしまう。
+            -->
+            <ListView.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <ItemsStackPanel CacheLength="0" />
+                </ItemsPanelTemplate>
+            </ListView.ItemsPanel>
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="domain:SearchResultItem">
+                    <!-- 1 行 = アイコン 32×32、表示名、最終アクセス日時 + パス。 -->
+                    <!--
+                        MinHeight は文字を縮める前の行の高さ。既定の文字様式は
+                        LineHeight を持たず、行の高さがフォント寸法から決まるため、指定しないと
+                        文字を小さくしただけ行が詰まる。値は 24.829 + 15.961 + 余白 8 の実測から。
+                    -->
+                    <Grid ColumnSpacing="12" Padding="0,4" MinHeight="49">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="32" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- 実体は ContainerContentChanging で差し込む。取得までは空欄。 -->
+                        <Image
+                            x:Name="IconImage"
+                            Grid.Column="0"
+                            Width="32"
+                            Height="32"
+                            VerticalAlignment="Center" />
+
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <!-- 表示名はパスより大きく高いコントラストで表示する。 -->
+                            <!-- FontSize は実効ピクセル。13 pt = 17.333 px。 -->
+                            <TextBlock
+                                Text="{x:Bind DisplayName}"
+                                FontSize="17.333"
+                                TextWrapping="NoWrap"
+                                TextTrimming="CharacterEllipsis"
+                                Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                Style="{ThemeResource BodyStrongTextBlockStyle}" />
+
+                            <!-- 2 行目は最終アクセス日時（左）、パス、行末の番号（右端）。 -->
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <!--
+                                        108 は `2026-08-14 09:32` の実測（8.7 px × 16 桁 ≒ 89 px）に
+                                        余裕を足した値。可変にすると行ごとにパスの開始位置がずれる。
+                                    -->
+                                    <ColumnDefinition Width="108" />
+                                    <ColumnDefinition Width="*" />
+                                    <!--
+                                        行末の番号。Alt+1〜Alt+5 に対応する 1〜5 を上位 5 行に
+                                        だけ出す。6 行目以降は空欄だが、列は全行に確保してパスの
+                                        終端位置を揃える。値と読み上げ名は ContainerContentChanging で
+                                        差し込む。番号は行の内容ではなく**位置**から決まるため、
+                                        x:Bind では表せない。
+                                    -->
+                                    <ColumnDefinition Width="16" />
+                                </Grid.ColumnDefinitions>
+
+                                <!-- FontSize は実効ピクセル。8 pt = 10.667 px。 -->
+                                <TextBlock
+                                    Grid.Column="0"
+                                    Text="{x:Bind local:RowPresentation.LastUsedText(LastUsedAt)}"
+                                    FontSize="10.667"
+                                    TextWrapping="NoWrap"
+                                    TextTrimming="None"
+                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                    Style="{ThemeResource CaptionTextBlockStyle}" />
+
+                                <!-- 表示は親ディレクトリ、ツールチップは省略しないフルパス。 -->
+                                <!-- TextTrimming は折り返しが無効なときだけ効く。既定のスタイルが
+                                     折り返しを有効にするため、ここで明示的に切る。 -->
+                                <!--
+                                    Text は x:Bind せず OnContainerContentChanging で差し込む。
+                                    x:Bind の評価（ProcessBindings）は ContainerContentChanging を
+                                    **投げ終えた後**に走るため、ここに束縛を置くと幅に応じた
+                                    省略表示が省略なしのパスで上書きされてしまう。
+                                -->
+                                <TextBlock
+                                    x:Name="PathText"
+                                    Grid.Column="1"
+                                    FontSize="10.667"
+                                    TextWrapping="NoWrap"
+                                    TextTrimming="CharacterEllipsis"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                    ToolTipService.ToolTip="{x:Bind TargetPath}" />
+
+                                <!-- FontSize は実効ピクセル。8 pt = 10.667 px。 -->
+                                <TextBlock
+                                    x:Name="PositionText"
+                                    Grid.Column="2"
+                                    FontSize="10.667"
+                                    TextAlignment="Right"
+                                    TextWrapping="NoWrap"
+                                    TextTrimming="None"
+                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                    Style="{ThemeResource CaptionTextBlockStyle}" />
+                            </Grid>
+                        </StackPanel>
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+
+        <!--
+            詳細パネル。幅は OnContentAreaSizeChanged で入れる。
+            出入りは DetailTransform.X のアニメーション。閉じているときは畳んでおく。
+        -->
+        <Grid
+            x:Name="DetailPanel"
+            HorizontalAlignment="Right"
+            Visibility="Collapsed"
+            AutomationProperties.Name="詳細">
+            <Grid.RenderTransform>
+                <TranslateTransform x:Name="DetailTransform" />
+            </Grid.RenderTransform>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!--
+                左端の影。一覧に重なっていることを示す。
+                地色と細線だけでは、重なったのか入れ替わったのかが分からない。
+            -->
+            <Rectangle Grid.Column="0">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Offset="0" Color="#00000000" />
+                        <GradientStop Offset="1" Color="#33000000" />
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+
+            <!--
+                地色は本体と変えて、重なっていることを示す。不透明が保証されているのは
+                SolidBackgroundFillColor* だけ（CardBackgroundFillColor* は半透明で一覧が透ける）。
+                Tertiary は本体より明るい。**ThemeResource で書くこと。**コードで筆を入れると
+                起動時の配色で固定され、配色の設定や OS の切り替えに追随しない。
+            -->
+            <Border
+                x:Name="DetailSurface"
+                Grid.Column="1"
+                BorderThickness="1,0,0,0"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}">
+
+            <Grid RowSpacing="8" Padding="16,8,8,0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- パネル全体で 1 つのスクロール領域。節ごとの入れ子は作らない。 -->
+                <ScrollViewer
+                    x:Name="DetailScroll"
+                    Grid.Row="0"
+                    VerticalScrollBarVisibility="Auto"
+                    HorizontalScrollMode="Disabled"
+                    HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="DetailContent" Spacing="6" Padding="0,0,8,8" />
+                </ScrollViewer>
+
+                <!-- フッターは固定。閉じ方の案内が常に見えている必要がある。 -->
+                <Border
+                    Grid.Row="1"
+                    BorderThickness="0,1,0,0"
+                    Padding="0,8"
+                    BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                    <StackPanel Spacing="8">
+                        <!--
+                            非表示のボタンはいまの状態で入れ替える。
+                            表示中は追加の 2 つ、非表示中は解除の 1 つだけを出す。
+                            3 つ並べると、押せるが意味の無いボタンが残る。
+                        -->
+                        <StackPanel
+                            x:Name="DetailHideActions"
+                            Orientation="Horizontal"
+                            Spacing="8"
+                            Visibility="Collapsed">
+                            <Button
+                                x:Name="HideTargetButton"
+                                FontSize="12"
+                                Content="この対象を非表示"
+                                Click="OnHideTargetClick" />
+                            <Button
+                                x:Name="HideParentButton"
+                                FontSize="12"
+                                Content="親フォルダごと非表示"
+                                Click="OnHideParentClick" />
+                        </StackPanel>
+
+                        <Button
+                            x:Name="UnhideButton"
+                            FontSize="12"
+                            Content="この指定を解除する"
+                            Visibility="Collapsed"
+                            Click="OnUnhideClick" />
+
+                        <TextBlock
+                            FontSize="10.667"
+                            Text="Esc / Ctrl+← 閉じる　Enter 開く"
+                            Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+            </Border>
+        </Grid>
+
+        <!--
+            フォルダパネル。**左から幅 100% で重ねる。**
+            詳細パネル（右から 80%）とは向きも幅も違う。`Ctrl+←` が左、`Ctrl+→` が右、
+            という位置の規則に動きを合わせる。幅は OnContentAreaSizeChanged で入れる。
+
+            影は置かない。全幅なので背後に見えるものが無い。
+        -->
+        <Grid
+            x:Name="FolderPanel"
+            HorizontalAlignment="Left"
+            Visibility="Collapsed"
+            AutomationProperties.Name="フォルダ">
+            <Grid.RenderTransform>
+                <TranslateTransform x:Name="FolderTransform" />
+            </Grid.RenderTransform>
+
+            <Border
+                x:Name="FolderSurface"
+                BorderThickness="0"
+                Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+
+                <!--
+                    **このパネルの中の文字だけ Yu Gothic UI にする**。
+                    暗黙のスタイルなので、`DataTemplate` の中の行にも当たる。
+                    `FontIcon` は `TextBlock` ではないため、ツールバーの絵柄は
+                    Segoe Fluent Icons のまま。
+
+                    **`FontSize` はここで指定しない。**各要素が持っている値のほうが強く、
+                    ここに書くと「効いていないのに書いてある」設定が残る。
+                -->
+                <Border.Resources>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="FontFamily" Value="Yu Gothic UI" />
+                    </Style>
+                </Border.Resources>
+
+                <Grid Padding="12,6,8,0" RowSpacing="4">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!--
+                        ツールバーといま表示している階層。
+                        **一覧に「..（親フォルダへ）」の行は置かない。**移動はここが受け持つ。
+
+                        ボタンは左から 戻る／進む／親へ／パスをコピー／エクスプローラーで開く。
+                        **押せないものは消さずに淡くする**（`IsEnabled` が既定で薄くする）。
+                        消すと残りが左へ詰まり、同じボタンが押すたびに違う場所へ来る。
+
+                        **`IsTabStop="False"` を外さないこと**。`Tab` の行き先は
+                        入力欄と一覧の 2 か所だけ、という前提が崩れる。押す手段はキーにもある。
+
+                        絵柄は Segoe Fluent Icons（Windows に標準で入っている）。
+                        パスの字下げは行と揃える（`Margin` の 8 は
+                        `ListViewItem` の `Padding="8,0"` に合わせたもの）。
+                    -->
+                    <Grid Grid.Row="0" Margin="8,0" ColumnSpacing="4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Grid.Resources>
+                            <Style x:Key="FolderToolStyle" TargetType="Button">
+                                <Setter Property="Width" Value="28" />
+                                <Setter Property="Height" Value="28" />
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="IsTabStop" Value="False" />
+                                <Setter Property="Background" Value="Transparent" />
+                                <Setter Property="BorderThickness" Value="0" />
+                                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                                <Setter Property="VerticalContentAlignment" Value="Center" />
+                            </Style>
+                        </Grid.Resources>
+
+                        <Button
+                            x:Name="FolderBackButton"
+                            Grid.Column="0"
+                            Style="{StaticResource FolderToolStyle}"
+                            Click="OnFolderBackClick"
+                            ToolTipService.ToolTip="戻る (Alt+←)"
+                            AutomationProperties.Name="戻る">
+                            <FontIcon FontFamily="Segoe Fluent Icons" FontSize="14" Glyph="&#xE72B;" />
+                        </Button>
+
+                        <Button
+                            x:Name="FolderForwardButton"
+                            Grid.Column="1"
+                            Style="{StaticResource FolderToolStyle}"
+                            Click="OnFolderForwardClick"
+                            ToolTipService.ToolTip="進む (Alt+→)"
+                            AutomationProperties.Name="進む">
+                            <FontIcon FontFamily="Segoe Fluent Icons" FontSize="14" Glyph="&#xE72A;" />
+                        </Button>
+
+                        <Button
+                            x:Name="FolderUpButton"
+                            Grid.Column="2"
+                            Style="{StaticResource FolderToolStyle}"
+                            Click="OnFolderUpClick"
+                            ToolTipService.ToolTip="親フォルダへ (Alt+↑)"
+                            AutomationProperties.Name="親フォルダへ">
+                            <FontIcon FontFamily="Segoe Fluent Icons" FontSize="14" Glyph="&#xE74A;" />
+                        </Button>
+
+                        <!-- 対象はいまの階層。選択している行ではない。 -->
+                        <Button
+                            x:Name="FolderCopyPathButton"
+                            Grid.Column="3"
+                            Style="{StaticResource FolderToolStyle}"
+                            Click="OnFolderCopyPathClick"
+                            ToolTipService.ToolTip="この階層のパスをコピー (Ctrl+Shift+C)"
+                            AutomationProperties.Name="パスをコピー">
+                            <FontIcon FontFamily="Segoe Fluent Icons" FontSize="14" Glyph="&#xE8C8;" />
+                        </Button>
+
+                        <Button
+                            x:Name="FolderOpenExplorerButton"
+                            Grid.Column="4"
+                            Style="{StaticResource FolderToolStyle}"
+                            Click="OnFolderOpenExplorerClick"
+                            ToolTipService.ToolTip="エクスプローラーで開く"
+                            AutomationProperties.Name="エクスプローラーで開く">
+                            <FontIcon FontFamily="Segoe Fluent Icons" FontSize="14" Glyph="&#xE838;" />
+                        </Button>
+
+                        <Border
+                            Grid.Column="5"
+                            Width="1"
+                            Margin="4,6"
+                            Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                        <TextBlock
+                            x:Name="FolderHeaderText"
+                            Grid.Column="6"
+                            Margin="4,0,0,0"
+                            FontSize="9.333"
+                            VerticalAlignment="Center"
+                            TextTrimming="CharacterEllipsis"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </Grid>
+
+                    <!--
+                        読み込み中の進捗。**割合ではなく不定形。**
+                        総数を先に数えると待ち時間が 2 倍になるため、読めた件数だけを増やす。
+                    -->
+                    <ProgressBar
+                        x:Name="FolderProgress"
+                        Grid.Row="1"
+                        Height="4"
+                        IsIndeterminate="True"
+                        Visibility="Collapsed" />
+
+                    <!--
+                        列見出し。**列幅は下の行の雛形と同じ値にすること。**
+                        片方だけ変えると見出しと中身がずれる。日時とサイズを固定幅にしてあるのは
+                        `Auto` だと行ごとに幅が変わり、見出しと揃わないため。
+                        左右の余白（`Margin`）は `ListViewItem` の `Padding="8,0"` に合わせる。
+
+                        **幅は入る文字から決める**。日時は `yyyy-MM-dd HH:mm` の
+                        固定 16 文字で `TextWidthEstimator` の見積もりが 74.7 px、サイズは
+                        最長の `1023.9 KB` で 44.2 px。余白を足して 80 と 48 にしてある。
+                        **余ったぶんは名前の列（`*`）が受け取る。**
+                    -->
+                    <Grid Grid.Row="2" Margin="8,0" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="80" />
+                            <ColumnDefinition Width="48" />
+                            <ColumnDefinition Width="16" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock
+                            Grid.Column="1"
+                            FontSize="9.333"
+                            Text="名前"
+                            Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+
+                        <!--
+                            **見出しも値も各欄の左寄せ**。始まりが揃っていないと、
+                            どの見出しの値なのかを目で追えない。
+                        -->
+                        <TextBlock
+                            Grid.Column="2"
+                            FontSize="9.333"
+                            Text="更新日時"
+                            Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+
+                        <!-- サイズだけ右揃え。値と同じ揃えにする。 -->
+                        <TextBlock
+                            Grid.Column="3"
+                            FontSize="9.333"
+                            Text="サイズ"
+                            HorizontalTextAlignment="Right"
+                            Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                    </Grid>
+
+                    <Border
+                        Grid.Row="2"
+                        VerticalAlignment="Bottom"
+                        BorderThickness="0,0,0,1"
+                        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                    <!--
+                        1 行 23.333・1 段。表示名は 10 pt で、
+                        更新日時は左寄せ、サイズは右揃えの固定幅。
+                        パスは上のヘッダが持つ。
+
+                        **30 → 27.333（上下 1 pt ずつ）→ 23.333（さらに上下 2 px ずつ）。**
+                        字は 10 pt（13.333 px）なので、行の高さとの差は 10 px。上下 5 px ずつが余白になる。
+                    -->
+                    <ListView
+                        x:Name="FolderList"
+                        Grid.Row="3"
+                        SelectionMode="Single"
+                        IsItemClickEnabled="False"
+                        DoubleTapped="OnFolderRowDoubleTapped"
+                        SelectionChanged="OnFolderSelectionChanged"
+                        ContainerContentChanging="OnFolderContainerContentChanging"
+                        ScrollViewer.HorizontalScrollMode="Disabled"
+                        ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <!--
+                            **`HorizontalContentAlignment` を明示する。**`ItemContainerStyle` を
+                            置くと既定のスタイルを丸ごと置き換えることになり、既定が持っていた
+                            `Stretch` が失われる。すると行の中身が必要な幅しか取らず、
+                            日時と番号が右端に揃わない（実機で確認）。
+                        -->
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem">
+                                <Setter Property="MinHeight" Value="23.333" />
+                                <Setter Property="Height" Value="23.333" />
+                                <Setter Property="Padding" Value="8,0" />
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="VerticalContentAlignment" Value="Center" />
+                            </Style>
+                        </ListView.ItemContainerStyle>
+                        <ListView.ItemContainerTransitions>
+                            <TransitionCollection />
+                        </ListView.ItemContainerTransitions>
+                        <ListView.ItemTemplate>
+                            <DataTemplate>
+                                <!-- 列幅は上の列見出しと同じ値にすること。 -->
+                                <Grid ColumnSpacing="8" VerticalAlignment="Center">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="16" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="80" />
+                                        <ColumnDefinition Width="48" />
+                                        <ColumnDefinition Width="16" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <Image
+                                        x:Name="FolderIconImage"
+                                        Grid.Column="0"
+                                        Width="16"
+                                        Height="16"
+                                        VerticalAlignment="Center" />
+
+                                    <TextBlock
+                                        x:Name="FolderNameText"
+                                        Grid.Column="1"
+                                        FontSize="13.333"
+                                        VerticalAlignment="Center"
+                                        TextTrimming="CharacterEllipsis" />
+
+                                    <!-- 列見出しと同じ左寄せ。 -->
+                                    <TextBlock
+                                        x:Name="FolderDateText"
+                                        Grid.Column="2"
+                                        FontSize="9.333"
+                                        VerticalAlignment="Center"
+                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+
+                                    <!--
+                                        サイズ。フォルダでは空欄。
+                                        **右揃え**（エクスプローラーと同じ）。桁が揃うので
+                                        大小を目で比べられる。見出しも同じ揃えにすること。
+                                    -->
+                                    <TextBlock
+                                        x:Name="FolderSizeText"
+                                        Grid.Column="3"
+                                        FontSize="9.333"
+                                        VerticalAlignment="Center"
+                                        HorizontalTextAlignment="Right"
+                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+
+                                    <!-- 行末の番号。上位 5 行だけ。先頭の実項目が 1 番目。 -->
+                                    <TextBlock
+                                        x:Name="FolderPositionText"
+                                        Grid.Column="4"
+                                        FontSize="9.333"
+                                        VerticalAlignment="Center"
+                                        HorizontalTextAlignment="Right"
+                                        Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+
+                    <!--
+                        空・開けない・0 件の表示。**パネルは閉じない**。
+                        `Alt+←` で戻れる状態を残す。
+                    -->
+                    <TextBlock
+                        x:Name="FolderEmptyText"
+                        Grid.Row="3"
+                        Visibility="Collapsed"
+                        VerticalAlignment="Top"
+                        Padding="8,12"
+                        TextWrapping="Wrap"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                    <!--
+                        フッター。**左が件数、右がキーの案内。**
+                        件数は以前パスの右にあったが、パスが長いと押し出されて読めなくなる。
+                        キーの案内を右へ寄せたのは、左端に数字が来るぶん視線の始まりが
+                        重ならないようにするため。
+                    -->
+                    <Border
+                        Grid.Row="4"
+                        BorderThickness="0,1,0,0"
+                        Padding="0,4,0,0"
+                        BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock
+                                x:Name="FolderCountText"
+                                Grid.Column="0"
+                                AutomationProperties.LiveSetting="Polite"
+                                FontSize="9.333"
+                                VerticalAlignment="Center"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                            <TextBlock
+                                x:Name="FolderKeyHintText"
+                                Grid.Column="1"
+                                FontSize="9.333"
+                                TextWrapping="Wrap"
+                                HorizontalTextAlignment="Right"
+                                VerticalAlignment="Center"
+                                Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+
+        </Grid>
+
+        <!-- 0 件・開く失敗・DB エラーの表示。スクリーンリーダーへ通知する。 -->
+        <TextBlock
+            x:Name="StatusText"
+            Grid.Row="3"
+            Margin="0,8,0,0"
+            TextWrapping="Wrap"
+            Visibility="Collapsed"
+            AutomationProperties.LiveSetting="Polite"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+    </Grid>
+</Window>

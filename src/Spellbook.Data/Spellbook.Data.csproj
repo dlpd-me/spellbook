@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- SQLite 実装。Core のみを参照し、Platform.Windows は参照しない。 -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Spellbook.Data</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Spellbook.Core\Spellbook.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 結合テストからスキーマ操作の内部 API を直接叩くため。 -->
+    <InternalsVisibleTo Include="Spellbook.Data.Tests" />
+  </ItemGroup>
+
+</Project>

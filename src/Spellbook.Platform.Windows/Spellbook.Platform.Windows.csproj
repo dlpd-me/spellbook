@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Windows 固有処理。Core のみを参照する。 -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Spellbook.Platform.Windows</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Spellbook.Core\Spellbook.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 引数の組み立てや分類など、外へ出さない判断ロジックをテストから直接叩くため。 -->
+    <InternalsVisibleTo Include="Spellbook.Platform.Windows.Tests" />
+  </ItemGroup>
+
+</Project>

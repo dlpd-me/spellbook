@@ -1,0 +1,370 @@
+# ビルド・テスト・発行・梱包。
+#
+# windows-latest のみで動かす。Microsoft.WindowsAppSDK.WinUI の XAML コンパイラが
+# ネイティブ DLL（GenXbf.dll）を伴うため、他の OS ではビルド自体が成立しない。
+# Spellbook.Core が Windows 非依存であることは、net10.0 でのコンパイルと
+# CA1416 のエラー昇格で保証している。
+
+name: CI
+
+# push で走らせるのは main とタグだけ。作業ブランチは PR を開いたときに走る。
+# PR と main への push はビルドとテストだけ。発行・梱包はタグと手動実行に限る。
+# 非公開リポジトリの windows-latest は分を 2 倍で数え、無料枠（月 2,000 分）を
+# 使い切ると、予算 0 ドルの設定ではその月の残りは一切起動しなくなる。
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+
+    # 既定の打ち切りは 6 時間。テストが停止したとき、それだけ待つ意味はない。
+    # 非公開リポジトリの windows-latest は分単価が 2 倍で、空費が大きい。
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: 復元
+        run: dotnet restore Spellbook.sln
+
+      - name: ビルド
+        run: dotnet build Spellbook.sln -c Release --no-restore
+
+      - name: Windows App Runtime を入れる
+        # RID なしのビルドでは自己完結にならず、Spellbook.dll に Windows App SDK の
+        # 自動初期化（Bootstrap、モジュール初期化子）が入る。App.Tests が Spellbook.dll を
+        # 読んだ時点でそれが走り、ランタイムの一式（フレームワークに加えて DDLM など）が
+        # 揃っていないと、既定の OnNoMatch_ShowUI でインストールを促す画面を出して永久に待つ。
+        # windows-latest にはフレームワークだけが元から入っており、それでは足りない。
+        #
+        # 一覧は名前を広く取る。Main と Singleton は MicrosoftCorporationII.WinAppRuntime.* で登録され、
+        # Microsoft.WindowsAppRuntime* では漏れる（DDLM の名前は未確認）。
+        #
+        # MSIX は復元済みの Microsoft.WindowsAppSDK.Runtime パッケージに入っている。
+        # 外から取らないので、参照している版とずれない。
+        # Appx モジュールは pwsh 7 から素直に読めないため Windows PowerShell で動かす。
+        #
+        # run の中は ASCII だけで書く。Actions は .ps1 を BOM なしの UTF-8 で書き出し、
+        # Windows PowerShell 5.1 はそれを ANSI として読むので、日本語の文字列が化けて
+        # 構文エラーになる。インストールは依存の順（フレームワークが先）。
+        run: |
+          $assets = Get-Content tests/Spellbook.App.Tests/obj/project.assets.json -Raw | ConvertFrom-Json
+          $name = @($assets.libraries.PSObject.Properties.Name | Where-Object { $_ -like 'Microsoft.WindowsAppSDK.Runtime/*' })
+          if ($name.Count -ne 1) { throw "Cannot pick one Microsoft.WindowsAppSDK.Runtime: $($name -join ', ')" }
+          $root = @($assets.packageFolders.PSObject.Properties.Name)[0]
+          $dir = Join-Path (Join-Path $root $assets.libraries.($name[0]).path) 'tools\MSIX\win10-x64'
+          Write-Host "$($name[0]): $dir"
+
+          foreach ($pkg in 'Microsoft.WindowsAppRuntime.2', 'Microsoft.WindowsAppRuntime.Main.2', 'Microsoft.WindowsAppRuntime.Singleton.2', 'Microsoft.WindowsAppRuntime.DDLM.2') {
+            $msix = Join-Path $dir "$pkg.msix"
+            if (-not (Test-Path $msix)) { throw "MSIX not found: $msix" }
+            Add-AppxPackage -Path $msix -ErrorAction Stop
+          }
+          Get-AppxPackage | Where-Object { $_.Name -like '*WindowsAppRuntime*' -or $_.Name -like '*WinAppRuntime*' } | Format-Table Name, Version, Architecture -AutoSize
+        shell: powershell
+
+      - name: テスト
+        # 性能テストは除外する。テストプロジェクトの同時実行で
+        # CPU と I/O を奪い合い、閾値が劣化ではなく同居の都合で割れるため。
+        #
+        # --blame-hang は、停止したテストを特定できる唯一の手段。
+        # これが無いと「テスト」ステップが無反応のまま打ち切られ、ログにも何も残らない。
+        # 実際に App.Tests が discovery のまま 5 時間半停止し、原因が分からなかった。
+        run: >
+          dotnet test Spellbook.sln -c Release --no-build --verbosity normal
+          --filter "Category!=Performance"
+          --blame-hang --blame-hang-timeout 5m
+          --results-directory artifacts/test-results
+
+      - name: 性能テスト
+        # 他のテストと同時に走らせない。閾値は実機より緩める。
+        # CI マシンの性能は実機と異なり、ここでの判定は回帰の検出用。
+        env:
+          SPELLBOOK_SEARCH_BUDGET_MS: '400'
+
+          # 全件走査は I/O を奪い合うと大きく伸びる。開発機でも単独実行の約 8 倍まで
+          # 伸びたため、CI ではさらに緩める。
+          SPELLBOOK_FULLSCAN_BUDGET_MS: '20000'
+
+        run: >
+          dotnet test Spellbook.sln -c Release --no-build --verbosity normal
+          --filter "Category=Performance"
+          --blame-hang --blame-hang-timeout 5m
+          --results-directory artifacts/test-results
+
+      - name: 停止したテストのダンプを回収
+        # ダンプが出るのは停止したときだけ。成功時は何も無いので if-no-files-found: ignore。
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: artifacts/test-results
+          if-no-files-found: ignore
+
+  publish:
+    # 発行・梱包はタグと手動実行のときだけ。PR と main への push は
+    # build-and-test だけで止め、配布物を作るための分を使わない。
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: build-and-test
+    runs-on: windows-latest
+
+    # 発行に加えてインストーラーの圧縮（lzma2/max + solid、260〜290 MB が入力）が
+    # 数分かかる。既定の 6 時間は待たない。
+    timeout-minutes: 45
+
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [win-x64, win-arm64]
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # 版は git のタグから MinVer が決める。浅い取得ではタグも履歴も無く、
+          # 0.0.0-alpha.0 になる。全履歴とタグを取る。
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: 発行
+        # RID を明示する。RID なしでは自己完結の指定が効かない。
+        run: >
+          dotnet publish src/Spellbook.App/Spellbook.App.csproj
+          -c Release -r ${{ matrix.rid }}
+          -o artifacts/${{ matrix.rid }}/Spellbook
+
+      - name: 同梱ファイルを追加
+        run: |
+          Copy-Item dist/README.txt artifacts/${{ matrix.rid }}/Spellbook/
+          Copy-Item dist/THIRD-PARTY-NOTICES.txt artifacts/${{ matrix.rid }}/Spellbook/
+          # ライセンスはリポジトリ直下の LICENSE を正とし、配布物では .txt を付ける。
+          Copy-Item LICENSE artifacts/${{ matrix.rid }}/Spellbook/LICENSE.txt
+          # 同梱する Windows App SDK の使用許諾条件と第三者通知。
+          Copy-Item dist/WindowsAppSDK-LICENSE.txt artifacts/${{ matrix.rid }}/Spellbook/
+          Copy-Item dist/WindowsAppSDK-NOTICE.txt artifacts/${{ matrix.rid }}/Spellbook/
+        shell: pwsh
+
+      - name: 成果物を検証
+        # 検証。exe と必要なファイルが揃っているか。
+        # Spellbook.pri は EnableMsixTooling=false だと生成されず、起動時に落ちる。
+        # ここで落としておかないと、発行はできたのに起動しない ZIP が出てしまう。
+        run: |
+          $root = "artifacts/${{ matrix.rid }}/Spellbook"
+          $required = @(
+            'Spellbook.exe',
+            'Spellbook.dll',
+            'Spellbook.pri',
+            'Microsoft.WinUI.dll',
+            'Microsoft.Data.Sqlite.dll',
+            'README.txt',
+            'THIRD-PARTY-NOTICES.txt',
+            'LICENSE.txt',
+            'WindowsAppSDK-LICENSE.txt',
+            'WindowsAppSDK-NOTICE.txt'
+          )
+          $missing = $required | Where-Object { -not (Test-Path (Join-Path $root $_)) }
+          if ($missing) { throw "必要なファイルがありません: $($missing -join ', ')" }
+
+          $machine = @{ 'win-x64' = 0x8664; 'win-arm64' = 0xAA64 }['${{ matrix.rid }}']
+          $fs = [IO.File]::OpenRead((Resolve-Path (Join-Path $root 'Spellbook.exe')))
+          $br = New-Object IO.BinaryReader($fs)
+          $fs.Position = 0x3C
+          $fs.Position = $br.ReadInt32() + 4
+          $actual = $br.ReadUInt16()
+          $br.Close()
+          if ($actual -ne $machine) {
+            throw ("Spellbook.exe のアーキテクチャが違います: 0x{0:X4}（期待 0x{1:X4}）" -f $actual, $machine)
+          }
+
+          $size = (Get-ChildItem $root -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
+          Write-Host ("発行フォルダ: {0:N1} MB" -f $size)
+        shell: pwsh
+
+      - name: バージョンを読む
+        # 版は発行した Spellbook.dll の製品バージョン（InformationalVersion）から取る。
+        # git のタグから MinVer がビルド時に決めた値で、exe の詳細タブに出るものと同じ。
+        # ZIP・インストーラー・差分更新版のファイル名に使う。
+        #
+        # タグで走ったときは、タグの名前（v を除く）と一致しなければ止める。
+        # 一致しないのは、タグを読めずに開発版の番号になったとき（取得が浅いなど）で、
+        # そのまま配ると Release の名前と中身の版が食い違う。
+        run: |
+          $dll = Resolve-Path "artifacts/${{ matrix.rid }}/Spellbook/Spellbook.dll"
+          $appVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($dll).ProductVersion
+          if (-not $appVersion) { throw "Spellbook.dll から製品バージョンを読めません" }
+          Write-Host "バージョン: $appVersion"
+
+          if ($env:GITHUB_REF -like 'refs/tags/v*') {
+            $tagVersion = $env:GITHUB_REF_NAME.Substring(1)
+            if ($appVersion -ne $tagVersion) {
+              throw "ビルドした版（$appVersion）がタグ（$env:GITHUB_REF_NAME）と一致しません"
+            }
+          }
+          "APP_VERSION=$appVersion" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        shell: pwsh
+
+      - name: 梱包
+        # ZIP のルートは Spellbook/ フォルダにする。展開時にファイルが散らばらないため。
+        # ZIP 内のフォルダ名に版は入れない。版はファイル名だけが持つ。
+        # 配布物は手元で作るときと同じく artifacts/ へ出す。
+        run: >
+          Compress-Archive
+          -Path artifacts/${{ matrix.rid }}/Spellbook
+          -DestinationPath "artifacts/Spellbook-v$env:APP_VERSION-${{ matrix.rid }}.zip"
+          -CompressionLevel Optimal
+        shell: pwsh
+
+      - name: Inno Setup を用意
+        # windows-latest への同梱は保証がないため、無ければ入れる。
+        # 版の下限（6.3）は Spellbook.iss の #if Ver で弾く。ISCC.exe は
+        # バージョン情報を持たない（FileVersion が 0.0.0.0）ため、ここでは判定できない。
+        run: |
+          function Find-Iscc {
+            $candidates = @(
+              (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
+              (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe'),
+              (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe')
+            )
+            foreach ($c in $candidates) { if (Test-Path $c) { return $c } }
+            $onPath = Get-Command iscc -ErrorAction SilentlyContinue
+            if ($onPath) { return $onPath.Source }
+            return $null
+          }
+
+          $iscc = Find-Iscc
+          if (-not $iscc) {
+            choco install innosetup --no-progress -y
+            $iscc = Find-Iscc
+          }
+          if (-not $iscc) { throw "ISCC.exe が見つかりません" }
+
+          Write-Host "ISCC: $iscc"
+          "ISCC=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        shell: pwsh
+
+      - name: インストーラーを作成
+        # 出力先は .iss の既定値の artifacts/（ZIP と同じ）。
+        run: |
+          $arch = '${{ matrix.rid }}' -replace '^win-', ''
+          & $env:ISCC "/DAppVersion=$env:APP_VERSION" "/DArch=$arch" installer\Spellbook.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC が失敗しました（終了コード $LASTEXITCODE）" }
+
+          $setup = "artifacts/Spellbook-Setup-v$env:APP_VERSION-win-$arch.exe"
+          if (-not (Test-Path $setup)) { throw "インストーラーが生成されていません: $setup" }
+          Write-Host ("インストーラー: {0:N1} MB" -f ((Get-Item $setup).Length / 1MB))
+        shell: pwsh
+
+      - name: 差分更新版を作成
+        # 直前のタグの Release にある完全版 ZIP と突き合わせ、変わったファイルだけを固める。
+        # 直前のタグは、このコミットの親から見て最も新しい v* のタグ。
+        # 削除されたファイルがあれば作らない。.NET のランタイムが更新されると版番号付きの
+        # DLL が入れ替わって削除が出るため、作らない回もある。
+        # 直前のタグが無い（初回）とき、その Release が無いとき、Release に対象の ZIP が無いとき
+        # （前回の公開が失敗してタグだけ残った場合など）は、差分更新版だけを作らずに先へ進む。
+        # 完全版の公開は止めない。Release を読めない・ZIP を落とせないといった取得の失敗は止める。
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          function Skip-Update([string] $reason) {
+            Write-Host "差分更新版は作りません: $reason"
+            "差分更新版（${{ matrix.rid }}）は作りませんでした。$reason" |
+              Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            exit 0
+          }
+
+          $prev = git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>$null
+          if ($LASTEXITCODE -ne 0 -or -not $prev) { Skip-Update "直前のタグがありません（初回）。" }
+          $prevZip = "Spellbook-$prev-${{ matrix.rid }}.zip"
+          Write-Host "直前の版: $prev（$prevZip）"
+
+          # Release の有無と添付ファイルの一覧。404（Release が無い）だけを「無い」として扱い、
+          # それ以外の失敗は止める。gh の stderr を拾うあいだだけ ErrorActionPreference を緩める。
+          $ErrorActionPreference = 'Continue'
+          $assets = @(gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$prev" --jq '.assets[].name' 2>&1 | ForEach-Object { "$_" })
+          $code = $LASTEXITCODE
+          $ErrorActionPreference = 'Stop'
+          if ($code -ne 0) {
+            if (($assets -join "`n") -match 'HTTP 404') { Skip-Update "$prev の Release がありません。" }
+            throw "$prev の Release を読めません: $($assets -join ' ')"
+          }
+          if ($assets -notcontains $prevZip) { Skip-Update "$prev の Release に $prevZip がありません。" }
+
+          New-Item -ItemType Directory -Force -Path previous | Out-Null
+          gh release download $prev --repo $env:GITHUB_REPOSITORY --pattern $prevZip --dir previous
+          if ($LASTEXITCODE -ne 0) { throw "$prev の Release から $prevZip を取得できません" }
+
+          $made = ./tools/packaging/New-UpdatePackage.ps1 `
+            -PreviousZip "previous/$prevZip" `
+            -PublishDir "artifacts/${{ matrix.rid }}/Spellbook" `
+            -OutputZip "artifacts/Spellbook-Update-v$env:APP_VERSION-${{ matrix.rid }}.zip"
+          if (-not $made) { Skip-Update "$prev から削除されたファイルがあります（ログを参照）。" }
+        shell: pwsh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Spellbook-${{ matrix.rid }}
+          # 一致したファイルの共通の親（artifacts/）が成果物の根になるので、
+          # release ジョブで取り出すとリポジトリの直下に平らに並ぶ。
+          path: |
+            artifacts/Spellbook-v*-${{ matrix.rid }}.zip
+            artifacts/Spellbook-Setup-v*-${{ matrix.rid }}.exe
+            artifacts/Spellbook-Update-v*-${{ matrix.rid }}.zip
+          if-no-files-found: error
+
+  release:
+    # タグ push のときだけ Release を作る。手動実行（workflow_dispatch）でタグを選んだ
+    # ときも github.ref はタグになるので、イベントも見る。手動の試走は成果物の保存までで止める。
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: publish
+    runs-on: windows-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Spellbook-*
+          merge-multiple: true
+
+      - name: 配布物を確かめる
+        # ZIP とインストーラーの 4 つは必須。差分更新版は作らない回があるので任意。
+        # 名前の版はタグと同じであること。
+        run: |
+          $v = $env:GITHUB_REF_NAME
+          $required = @(
+            "Spellbook-$v-win-x64.zip", "Spellbook-$v-win-arm64.zip",
+            "Spellbook-Setup-$v-win-x64.exe", "Spellbook-Setup-$v-win-arm64.exe"
+          )
+          $missing = $required | Where-Object { -not (Test-Path $_) }
+          if ($missing) { throw "配布物がありません: $($missing -join ', ')" }
+          Get-ChildItem Spellbook-* | Format-Table Name, Length -AutoSize
+        shell: pwsh
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            Spellbook-v*-win-x64.zip
+            Spellbook-v*-win-arm64.zip
+            Spellbook-Setup-v*-win-x64.exe
+            Spellbook-Setup-v*-win-arm64.exe
+            Spellbook-Update-v*-win-x64.zip
+            Spellbook-Update-v*-win-arm64.zip
+          generate_release_notes: true
+          # 差分更新版が無い回でも止めない。必須の 4 つは上で確かめている。
+          fail_on_unmatched_files: false
