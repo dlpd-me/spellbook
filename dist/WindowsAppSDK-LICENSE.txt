@@ -2,7 +2,7 @@
 ==============================
 
 この文書は、Spellbook に同梱している Microsoft Windows App SDK
-（NuGet パッケージ Microsoft.WindowsAppSDK 2.4.0）に適用される、
+（NuGet パッケージ Microsoft.WindowsAppSDK 2.7.2）に適用される、
 Microsoft の使用許諾条件です。
 
 Spellbook 本体（dlpd.me が作成した部分）は MIT ライセンスで提供しており、
@@ -15,7 +15,7 @@ Spellbook を使用するには、同梱する Windows App SDK について、
 インストールまたは使用しないでください。
 
 以下は、Microsoft が上記のパッケージに添付している条件の原文（英語）です。
-https://www.nuget.org/packages/Microsoft.WindowsAppSDK/2.4.0/License
+https://www.nuget.org/packages/Microsoft.WindowsAppSDK/2.7.2/License
 
 ======================================================================
 

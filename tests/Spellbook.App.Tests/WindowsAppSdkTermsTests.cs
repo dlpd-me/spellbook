@@ -99,6 +99,57 @@ public sealed class WindowsAppSdkTermsTests
             $"メタパッケージ {PackageId} {Package.Version} と条件が違うサブパッケージ: {string.Join(", ", mismatched)}");
     }
 
+    /// <summary>
+    /// Windows ML の実行環境を、Spellbook.App の発行物へ入れていないこと。
+    /// </summary>
+    /// <remarks>
+    /// <c>Microsoft.WindowsAppSDK.ML</c> は <c>Microsoft.Windows.AI.MachineLearning</c>
+    /// （<c>onnxruntime.dll</c>・<c>DirectML.dll</c> ほか）を引き、そこには Windows App SDK とは別の
+    /// 「Microsoft Windows ML Runtime」の使用許諾条件が付いている。同意画面に出すのは Windows App SDK の
+    /// 条件だけなので、Spellbook は使わない Windows ML を配らない（<c>Spellbook.App.csproj</c> の
+    /// <c>ExcludeAssets="all"</c>）。外し忘れると NuGet が実体を割り当て、ここで落ちる。
+    /// 発行物そのものは CI の「成果物を検証」で確かめる。
+    /// </remarks>
+    [Theory]
+    [InlineData("Microsoft.Windows.AI.MachineLearning")]
+    [InlineData("System.Numerics.Tensors")]
+    public void AppDoesNotShipWindowsMachineLearning(string packageId)
+    {
+        using var assets = JsonDocument.Parse(File.ReadAllText(
+            Path.Combine(Root, "src", "Spellbook.App", "obj", "project.assets.json")));
+
+        var shipped = new List<string>();
+        var found = false;
+        foreach (var target in assets.RootElement.GetProperty("targets").EnumerateObject())
+        {
+            foreach (var library in target.Value.EnumerateObject())
+            {
+                if (!library.Name.StartsWith(packageId + "/", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                found = true;
+                foreach (var group in new[] { "runtime", "native", "runtimeTargets" })
+                {
+                    if (!library.Value.TryGetProperty(group, out var files))
+                    {
+                        continue;
+                    }
+
+                    shipped.AddRange(files.EnumerateObject()
+                        .Select(file => file.Name)
+                        .Where(name => !name.EndsWith("/_._", StringComparison.Ordinal))
+                        .Select(name => $"{target.Name} {library.Name} {name}"));
+                }
+            }
+        }
+
+        // 依存から外れたら、この確認そのものが要らなくなっている（csproj と Directory.Packages.props の行も外す）。
+        Assert.True(found, $"{packageId} が Spellbook.App の依存に無い。");
+        Assert.True(shipped.Count == 0, $"発行物に入る: {string.Join(", ", shipped)}");
+    }
+
     [Theory]
     [InlineData("README.md")]
     [InlineData("dist/README.txt")]

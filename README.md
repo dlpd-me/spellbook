@@ -40,7 +40,7 @@ Windows 11 の「最近使った項目」から、ファイルやフォルダー
 
 ### 使う前に（Windows App SDK の使用許諾条件）
 
-Spellbook 本体は MIT ライセンスです。配布物に同梱する Windows App SDK には、[Microsoft の使用許諾条件](https://www.nuget.org/packages/Microsoft.WindowsAppSDK/2.4.0/License)が別途適用されます。条件を読み、同意する場合のみ使用してください。同じ条件は配布物の `WindowsAppSDK-LICENSE.txt`（リポジトリでは [dist/WindowsAppSDK-LICENSE.txt](dist/WindowsAppSDK-LICENSE.txt)）にもあります。
+Spellbook 本体は MIT ライセンスです。配布物に同梱する Windows App SDK には、[Microsoft の使用許諾条件](https://www.nuget.org/packages/Microsoft.WindowsAppSDK/2.7.2/License)が別途適用されます。条件を読み、同意する場合のみ使用してください。同じ条件は配布物の `WindowsAppSDK-LICENSE.txt`（リポジトリでは [dist/WindowsAppSDK-LICENSE.txt](dist/WindowsAppSDK-LICENSE.txt)）にもあります。
 
 - **インストーラー版**: インストールの途中で条件の全文を表示します。同意しないとインストールできません。
 - **ZIP 版**: 同意画面はありません。ZIP 版の `Spellbook.exe` を起動すると、この条件に同意したものとみなします。同意しない場合は起動しないでください。

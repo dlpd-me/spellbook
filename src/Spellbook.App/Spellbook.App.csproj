@@ -45,6 +45,33 @@
     <PackageReference Include="Microsoft.Extensions.Logging" />
   </ItemGroup>
 
+  <!--
+    Windows ML を発行物へ入れない。
+    Microsoft.WindowsAppSDK（メタパッケージ）は Microsoft.WindowsAppSDK.ML を経て
+    Microsoft.Windows.AI.MachineLearning を引き、その DLL（onnxruntime.dll・DirectML.dll ほか、
+    約 43 MB）と依存の System.Numerics.Tensors.dll が自己完結の発行物へそのまま入る。
+    Spellbook は Windows ML を使わない。しかもこれらには Windows App SDK とは別の
+    「Microsoft Windows ML Runtime」の使用許諾条件と第三者通知が付いている。
+    直接参照して ExcludeAssets="all" にし、DLL も deps.json の記載も出さない。
+  -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.AI.MachineLearning" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="System.Numerics.Tensors" ExcludeAssets="all" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!--
+    Microsoft.WindowsAppSDK.ML の appxfragment（Windows ML の WinRT クラスを
+    Microsoft.Windows.AI.MachineLearning.dll へ結び付ける）も、自己完結の WinRT 登録から外す。
+    外さないと、発行物に無い DLL を指す登録が残る。
+  -->
+  <Target Name="SpellbookExcludeWindowsMLComponent"
+          BeforeTargets="AddMicrosoftWindowsAppSDKPayloadFilesFromComponents">
+    <ItemGroup>
+      <WindowsAppSdkComponentPackages Remove="@(WindowsAppSdkComponentPackages)"
+                                      Condition="$([System.String]::Copy('%(Identity)').Replace('/', '\').ToLowerInvariant().Contains('\microsoft.windowsappsdk.ml\'))" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
     <ProjectReference Include="..\Spellbook.Core\Spellbook.Core.csproj" />
     <ProjectReference Include="..\Spellbook.Data\Spellbook.Data.csproj" />

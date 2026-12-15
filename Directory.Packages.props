@@ -15,7 +15,15 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageVersion Include="Microsoft.WindowsAppSDK" Version="2.4.0" />
+    <PackageVersion Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+    <!--
+      Windows ML の実行環境（ONNX Runtime・DirectML など）。Microsoft.WindowsAppSDK.ML から推移的に入るが、
+      Spellbook は使わないので、Spellbook.App.csproj で発行物から外す（ExcludeAssets="all"）。
+      版は Microsoft.WindowsAppSDK.ML が求める版と同じにする（違うと ML のターゲットがエラーにする）。
+      Windows App SDK の版を上げたら、その ML パッケージの nuspec を見て合わせる。
+    -->
+    <PackageVersion Include="Microsoft.Windows.AI.MachineLearning" Version="2.5.103" />
+    <PackageVersion Include="System.Numerics.Tensors" Version="9.0.0" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.10" />
     <!--
       Microsoft.Data.Sqlite 10.0.10 が引く SQLitePCLRaw.lib.e_sqlite3 2.1.11 には

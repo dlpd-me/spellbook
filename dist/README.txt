@@ -51,7 +51,7 @@ ZIP 版には同意画面がありません。ZIP 版の Spellbook.exe を起動
 この条件に同意したものとみなします。同意しない場合は起動しないでください。
 
   同梱のファイル: WindowsAppSDK-LICENSE.txt
-  Web: https://www.nuget.org/packages/Microsoft.WindowsAppSDK/2.4.0/License
+  Web: https://www.nuget.org/packages/Microsoft.WindowsAppSDK/2.7.2/License
 
 1. ZIP を展開します。フォルダーごと好きな場所に置けます。
 2. Spellbook.exe を実行します。

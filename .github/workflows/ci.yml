@@ -192,6 +192,24 @@ jobs:
             throw ("Spellbook.exe のアーキテクチャが違います: 0x{0:X4}（期待 0x{1:X4}）" -f $actual, $machine)
           }
 
+          # Windows ML は発行物へ入れない（Spellbook.App.csproj）。別の使用許諾条件が付いており、
+          # 入っていれば同意画面と通知が足りない。DLL・deps.json・WinRT 登録のどれにも残っていないこと。
+          $windowsMl = @(
+            'Microsoft.Windows.AI.MachineLearning.dll',
+            'Microsoft.Windows.AI.MachineLearning.Projection.dll',
+            'Microsoft.ML.OnnxRuntime.dll',
+            'onnxruntime.dll',
+            'DirectML.dll',
+            'System.Numerics.Tensors.dll'
+          )
+          $present = $windowsMl | Where-Object { Test-Path (Join-Path $root $_) }
+          if ($present) { throw "Windows ML のファイルが発行物にあります: $($present -join ', ')" }
+          # 見るのは Spellbook 自身の登録だけ（exe に埋め込まれるマニフェストと deps.json）。
+          # Windows App SDK 自身の JSON などは対象にしない。
+          $mentions = Get-ChildItem $root -File | Where-Object { $_.Name -in 'Spellbook.exe', 'Spellbook.deps.json' -or $_.Extension -eq '.manifest' } |
+            Where-Object { [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($_.FullName)) -match 'Microsoft\.Windows\.AI\.MachineLearning|System\.Numerics\.Tensors' }
+          if ($mentions) { throw "Windows ML への参照が残っています: $($mentions.Name -join ', ')" }
+
           $size = (Get-ChildItem $root -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
           Write-Host ("発行フォルダ: {0:N1} MB" -f $size)
         shell: pwsh

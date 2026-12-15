@@ -19,7 +19,7 @@ Windows App SDK (WinUI 3)
 Copyright (c) Microsoft Corporation
 License: Microsoft Software License Terms（MICROSOFT WINDOWS APP SDK）
 全文: 同梱の WindowsAppSDK-LICENSE.txt
-https://www.nuget.org/packages/Microsoft.WindowsAppSDK/2.4.0/License
+https://www.nuget.org/packages/Microsoft.WindowsAppSDK/2.7.2/License
 第三者のソフトウェアの通知: 同梱の WindowsAppSDK-NOTICE.txt
 
 GitHub で公開されているソースコードは MIT ライセンスですが、Spellbook が同梱している
