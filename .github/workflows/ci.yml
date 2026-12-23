@@ -9,7 +9,7 @@ name: CI
 
 # push で走らせるのは main とタグだけ。作業ブランチは PR を開いたときに走る。
 # PR と main への push はビルドとテストだけ。発行・梱包はタグと手動実行に限る。
-# 非公開リポジトリの windows-latest は分を 2 倍で数え、無料枠（月 2,000 分）を
+# リポジトリが非公開だと windows-latest は分を 2 倍で数え、無料枠（月 2,000 分）を
 # 使い切ると、予算 0 ドルの設定ではその月の残りは一切起動しなくなる。
 on:
   push:
@@ -28,7 +28,7 @@ jobs:
     runs-on: windows-latest
 
     # 既定の打ち切りは 6 時間。テストが停止したとき、それだけ待つ意味はない。
-    # 非公開リポジトリの windows-latest は分単価が 2 倍で、空費が大きい。
+    # リポジトリが非公開だと windows-latest は分単価が 2 倍で、空費が大きい。
     timeout-minutes: 30
 
     steps:
@@ -96,7 +96,7 @@ jobs:
         env:
           SPELLBOOK_SEARCH_BUDGET_MS: '400'
 
-          # 全件走査は I/O を奪い合うと大きく伸びる。開発機でも単独実行の約 8 倍まで
+          # 全件走査は I/O を奪い合うと大きく伸びる。手元の PC でも単独実行の約 8 倍まで
           # 伸びたため、CI ではさらに緩める。
           SPELLBOOK_FULLSCAN_BUDGET_MS: '20000'
 
@@ -122,8 +122,8 @@ jobs:
     needs: build-and-test
     runs-on: windows-latest
 
-    # 発行に加えてインストーラーの圧縮（lzma2/max + solid、260〜290 MB が入力）が
-    # 数分かかる。既定の 6 時間は待たない。
+    # 発行に加えてインストーラーの圧縮（lzma2/max + solid、約 100 MB が入力）と
+    # Native AOT のコンパイルに数分かかる。既定の 6 時間は待たない。
     timeout-minutes: 45
 
     strategy:
@@ -143,7 +143,7 @@ jobs:
           global-json-file: global.json
 
       - name: 発行
-        # RID を明示する。RID なしでは自己完結の指定が効かない。
+        # RID を明示する。RID なしでは自己完結と Native AOT の指定が効かない。
         run: >
           dotnet publish src/Spellbook.App/Spellbook.App.csproj
           -c Release -r ${{ matrix.rid }}
@@ -168,10 +168,9 @@ jobs:
           $root = "artifacts/${{ matrix.rid }}/Spellbook"
           $required = @(
             'Spellbook.exe',
-            'Spellbook.dll',
             'Spellbook.pri',
-            'Microsoft.WinUI.dll',
-            'Microsoft.Data.Sqlite.dll',
+            'Microsoft.ui.xaml.dll',
+            'e_sqlite3.dll',
             'README.txt',
             'THIRD-PARTY-NOTICES.txt',
             'LICENSE.txt',
@@ -180,6 +179,15 @@ jobs:
           )
           $missing = $required | Where-Object { -not (Test-Path (Join-Path $root $_)) }
           if ($missing) { throw "必要なファイルがありません: $($missing -join ', ')" }
+
+          # Native AOT の発行物には Spellbook.dll も .NET のランタイムの DLL も無い。
+          # あれば AOT になっていない（発行設定が効いていないか、前の発行の残りが混ざった）。
+          # .pdb は大きいので入れない。
+          $managed = 'Spellbook.dll', 'coreclr.dll', 'System.Private.CoreLib.dll' |
+            Where-Object { Test-Path (Join-Path $root $_) }
+          if ($managed) { throw "Native AOT の発行物ではありません: $($managed -join ', ')" }
+          $symbols = Get-ChildItem $root -Recurse -File -Filter *.pdb
+          if ($symbols) { throw ".pdb が発行物にあります: $($symbols.Name -join ', ')" }
 
           $machine = @{ 'win-x64' = 0x8664; 'win-arm64' = 0xAA64 }['${{ matrix.rid }}']
           $fs = [IO.File]::OpenRead((Resolve-Path (Join-Path $root 'Spellbook.exe')))
@@ -193,7 +201,7 @@ jobs:
           }
 
           # Windows ML は発行物へ入れない（Spellbook.App.csproj）。別の使用許諾条件が付いており、
-          # 入っていれば同意画面と通知が足りない。DLL・deps.json・WinRT 登録のどれにも残っていないこと。
+          # 入っていれば同意画面と通知が足りない。DLL と WinRT 登録のどちらにも残っていないこと。
           $windowsMl = @(
             'Microsoft.Windows.AI.MachineLearning.dll',
             'Microsoft.Windows.AI.MachineLearning.Projection.dll',
@@ -204,9 +212,9 @@ jobs:
           )
           $present = $windowsMl | Where-Object { Test-Path (Join-Path $root $_) }
           if ($present) { throw "Windows ML のファイルが発行物にあります: $($present -join ', ')" }
-          # 見るのは Spellbook 自身の登録だけ（exe に埋め込まれるマニフェストと deps.json）。
+          # 見るのは Spellbook 自身の登録だけ（exe に埋め込まれるマニフェスト）。
           # Windows App SDK 自身の JSON などは対象にしない。
-          $mentions = Get-ChildItem $root -File | Where-Object { $_.Name -in 'Spellbook.exe', 'Spellbook.deps.json' -or $_.Extension -eq '.manifest' } |
+          $mentions = Get-ChildItem $root -File | Where-Object { $_.Name -eq 'Spellbook.exe' -or $_.Extension -eq '.manifest' } |
             Where-Object { [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($_.FullName)) -match 'Microsoft\.Windows\.AI\.MachineLearning|System\.Numerics\.Tensors' }
           if ($mentions) { throw "Windows ML への参照が残っています: $($mentions.Name -join ', ')" }
 
@@ -215,17 +223,17 @@ jobs:
         shell: pwsh
 
       - name: バージョンを読む
-        # 版は発行した Spellbook.dll の製品バージョン（InformationalVersion）から取る。
-        # git のタグから MinVer がビルド時に決めた値で、exe の詳細タブに出るものと同じ。
+        # 版は発行した Spellbook.exe の製品バージョン（InformationalVersion）から取る。
+        # git のタグから MinVer がビルド時に決めた値で、詳細タブに出るものと同じ。
         # ZIP・インストーラー・差分更新版のファイル名に使う。
         #
         # タグで走ったときは、タグの名前（v を除く）と一致しなければ止める。
         # 一致しないのは、タグを読めずに開発版の番号になったとき（取得が浅いなど）で、
         # そのまま配ると Release の名前と中身の版が食い違う。
         run: |
-          $dll = Resolve-Path "artifacts/${{ matrix.rid }}/Spellbook/Spellbook.dll"
-          $appVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($dll).ProductVersion
-          if (-not $appVersion) { throw "Spellbook.dll から製品バージョンを読めません" }
+          $exe = Resolve-Path "artifacts/${{ matrix.rid }}/Spellbook/Spellbook.exe"
+          $appVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe).ProductVersion
+          if (-not $appVersion) { throw "Spellbook.exe から製品バージョンを読めません" }
           Write-Host "バージョン: $appVersion"
 
           if ($env:GITHUB_REF -like 'refs/tags/v*') {
@@ -288,11 +296,16 @@ jobs:
           Write-Host ("インストーラー: {0:N1} MB" -f ((Get-Item $setup).Length / 1MB))
         shell: pwsh
 
+      - name: インストーラーを動かして確かめる
+        # ランナーは x64 で、管理者として動く。ARM64 のインストーラーはここでは動かせない。
+        if: matrix.rid == 'win-x64'
+        run: ./tools/packaging/Test-Installer.ps1 -Setup "artifacts/Spellbook-Setup-v$env:APP_VERSION-win-x64.exe"
+        shell: pwsh
+
       - name: 差分更新版を作成
         # 直前のタグの Release にある完全版 ZIP と突き合わせ、変わったファイルだけを固める。
         # 直前のタグは、このコミットの親から見て最も新しい v* のタグ。
-        # 削除されたファイルがあれば作らない。.NET のランタイムが更新されると版番号付きの
-        # DLL が入れ替わって削除が出るため、作らない回もある。
+        # 削除されたファイルがあれば作らない。Windows App SDK の版を上げた回などに起こる。
         # 直前のタグが無い（初回）とき、その Release が無いとき、Release に対象の ZIP が無いとき
         # （前回の公開が失敗してタグだけ残った場合など）は、差分更新版だけを作らずに先へ進む。
         # 完全版の公開は止めない。Release を読めない・ZIP を落とせないといった取得の失敗は止める。

@@ -23,7 +23,7 @@ public sealed record ShortcutChangeResult(bool Accepted, string? Reason);
 /// 変更は即時保存する。「OK / キャンセル」と「すべて既定に戻す」は設けない。
 /// </remarks>
 [SupportedOSPlatform("windows")]
-public sealed class SettingsViewModel : INotifyPropertyChanged
+public sealed partial class SettingsViewModel : INotifyPropertyChanged
 {
     private readonly SettingsService _settingsService;
     private readonly LoginStartupRegistration _startup;

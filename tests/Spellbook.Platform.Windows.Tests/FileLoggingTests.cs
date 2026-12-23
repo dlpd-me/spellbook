@@ -15,9 +15,12 @@ public sealed class FileLoggingTests : IDisposable
     private FileLoggerOptions Options(LogLevel level = LogLevel.Information, int retentionDays = 7) =>
         new() { Directory = _directory, MinimumLevel = level, RetentionDays = retentionDays };
 
-    private async Task<string> WriteAndReadAsync(Action<ILogger> write, FileLoggerOptions? options = null)
+    private async Task<string> WriteAndReadAsync(
+        Action<ILogger> write,
+        FileLoggerOptions? options = null,
+        Func<Exception, string?>? describeException = null)
     {
-        var provider = new FileLoggerProvider(options ?? Options());
+        var provider = new FileLoggerProvider(options ?? Options(), describeException);
         write(provider.CreateLogger("Spellbook.Test"));
         await provider.Writer.FlushAsync(TimeSpan.FromSeconds(5));
 
@@ -91,6 +94,20 @@ public sealed class FileLoggingTests : IDisposable
         var text = await WriteAndReadAsync(l => l.LogWarning(new Win32Exception(1409), "登録に失敗"));
 
         Assert.Contains("NativeErrorCode=1409", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DescribeException_IsAppendedToEachException()
+    {
+        // 型で受けられない例外の補足（SqliteErrorCode など）は外から渡す。内側の例外にも効く。
+        var exception = new InvalidOperationException("外側", new ArithmeticException("内側"));
+
+        var text = await WriteAndReadAsync(
+            l => l.LogError(exception, "失敗"),
+            describeException: e => e is ArithmeticException ? "SqliteErrorCode=5" : null);
+
+        Assert.Contains("System.ArithmeticException: 内側 (SqliteErrorCode=5)", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("外側 (", text, StringComparison.Ordinal);
     }
 
     [Fact]

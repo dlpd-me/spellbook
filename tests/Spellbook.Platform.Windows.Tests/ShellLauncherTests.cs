@@ -139,7 +139,7 @@ public sealed class ShellLauncherTests
     [Fact]
     public void Open_WithoutARegistrarDoesNothing()
     {
-        // 既定では登録しない。テストが開発機の Recent Files を汚さないため。
+        // 既定では登録しない。テストを実行した PC の Recent Files を汚さないため。
         var launcher = new ShellLauncher(new CountingProbe(ExistenceResult.Exists), new RecordingStarter());
 
         Assert.True(launcher.Open(@"C:\a\b.txt", TargetKind.File, OpenMode.DefaultApplication).Succeeded);

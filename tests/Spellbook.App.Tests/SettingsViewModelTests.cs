@@ -347,11 +347,11 @@ public sealed class SettingsViewModelTests : IDisposable
     // ---- バージョン情報----
 
     [Theory]
-    [InlineData("0.1.8", "5fcfcbb0123456789abcdef0123456789abcdef0", "0.1.8 (5fcfcbb)")]
+    [InlineData("0.1.8", "abcdef0123456789abcdef0123456789abcdef01", "0.1.8 (abcdef0)")]
     [InlineData("0.1.8", null, "0.1.8")]
     [InlineData("0.1.8", "", "0.1.8")]
-    [InlineData("0.1.8+5fcfcbb0123456789abcdef0123456789abcdef0", "5fcfcbb0123456789abcdef0123456789abcdef0", "0.1.8 (5fcfcbb)")]
-    [InlineData("0.1.8+5fcfcbb0123456789abcdef0123456789abcdef0", null, "0.1.8")]
+    [InlineData("0.1.8+abcdef0123456789abcdef0123456789abcdef01", "abcdef0123456789abcdef0123456789abcdef01", "0.1.8 (abcdef0)")]
+    [InlineData("0.1.8+abcdef0123456789abcdef0123456789abcdef01", null, "0.1.8")]
     [InlineData(null, "abc", "0.0.0 (abc)")]
     [InlineData(null, null, "0.0.0")]
     public void FormatVersion_ShowsVersionAndShortRevision(string? informational, string? revision, string expected) =>

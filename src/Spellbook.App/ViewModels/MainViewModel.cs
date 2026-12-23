@@ -26,7 +26,7 @@ namespace Spellbook.App.ViewModels;
 /// WinUI の型に依存させない。表示状態の遷移を単体テストできるようにするため。
 /// </remarks>
 [SupportedOSPlatform("windows")]
-public sealed class MainViewModel : INotifyPropertyChanged
+public sealed partial class MainViewModel : INotifyPropertyChanged
 {
     /// <summary>検索のデバウンス。</summary>
     public static readonly TimeSpan DebounceInterval = TimeSpan.FromMilliseconds(150);
@@ -172,7 +172,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     /// <remarks>
     /// 先読みが用意する内容もこの設定に従う。用意するものと表示時に出るものが
     /// ずれると、設定を入れた利用者にだけちらつきが戻る。
-    /// **「開く」が成功したときは、この設定が有効でも検索語を消す**（2026-08-19 変更）。
+    /// **「開く」が成功したときは、この設定が有効でも検索語を消す**。
     /// </remarks>
     public bool KeepSearchTextOnReopen { get; set; }
 
@@ -184,7 +184,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     /// </summary>
     /// <remarks>
     /// 「開く」が成功したときは <see cref="SearchText"/> をその場で空にしているため、
-    /// 設定が有効でもここは空文字を返す（2026-08-19 変更）。判定をここへ足さないのは、
+    /// 設定が有効でもここは空文字を返す。判定をここへ足さないのは、
     /// 先読みと再表示が別々のタイミングで呼ぶうえ、間に別の検索が入り得るため。
     /// </remarks>
     /// <remarks>
@@ -1026,7 +1026,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             if (result.Succeeded)
             {
                 // 開けた時点でこの検索は終わっている。設定「画面再表示時に検索キーワードを
-                // クリアしない」が有効でも、成功したときだけは消す（2026-08-19 変更）。
+                // クリアしない」が有効でも、成功したときだけは消す。
                 // ここで消しておけば、先読みも再表示も TextForNextShow を見るだけで済む。
                 SearchText = string.Empty;
 
@@ -1230,7 +1230,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     /// </summary>
     /// <remarks>
     /// <para>
-    /// **失敗していたら、次に画面を出したときに理由を出す**（利用者指示）。画面はもう
+    /// **失敗していたら、次に画面を出したときに理由を出す**。画面はもう
     /// 閉じているので、その場では見せられない。表示中に返ってきたら、その場で出す。
     /// </para>
     /// <para>

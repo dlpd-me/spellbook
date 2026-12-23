@@ -11,7 +11,7 @@ namespace Spellbook.Platform.Windows.Tests;
 /// <para>
 /// **切断された共有フォルダは用意できない。**代わりに <c>GetFileAttributesW</c> が返す
 /// エラーコードの写し方（<see cref="FileSystemProbe.Classify"/>）を直に確かめる。
-/// ネットワークが切れたときに実際どのコードが返るかは実機確認に回す。
+/// ネットワークが切れたときに実際どのコードが返るかは、ここでは確かめない。
 /// </para>
 /// <para>
 /// <see cref="FileSystemProbe.Check"/> のほうは、ローカルで成立する条件

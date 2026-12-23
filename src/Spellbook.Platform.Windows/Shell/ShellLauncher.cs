@@ -57,7 +57,7 @@ public sealed class ShellLauncher
 
     /// <param name="recentDocuments">
     /// 開いた対象を Windows の「最近使った項目」へ登録する。
-    /// **省略すると登録しない。**テストは既定のまま使い、開発機の履歴を汚さない。
+    /// **省略すると登録しない。**テストは既定のまま使い、実行した PC の履歴を汚さない。
     /// </param>
     public ShellLauncher(
         ITargetExistenceProbe probe,

@@ -29,8 +29,8 @@ Windows 11 の「最近使った項目」から、ファイルやフォルダー
 | ![キーワードで絞り込んだ検索結果](doc/screenshots/v0.1.7/dark/02-search.png) | ![フォルダーパネルで階層をたどる画面](doc/screenshots/v0.1.7/dark/04-folder-panel.png) |
 | **アプリランチャー** | **お気に入り** |
 | ![アプリランチャー](doc/screenshots/v0.1.7/dark/05-app-launcher.png) | ![お気に入り](doc/screenshots/v0.1.7/dark/09-favorites.png) |
-| **詳細パネル** | **設定** |
-| ![詳細パネル](doc/screenshots/v0.1.7/dark/06-detail-panel.png) | ![設定画面](doc/screenshots/v0.1.7/dark/07-settings.png) |
+| **詳細パネル** | **コマンドで絞り込み** |
+| ![詳細パネル](doc/screenshots/v0.1.7/dark/06-detail-panel.png) | ![拡張子を指定するコマンドで絞り込んだ検索結果](doc/screenshots/v0.1.7/dark/03-command-type.png) |
 
 ## 動作環境
 
@@ -50,7 +50,7 @@ Spellbook 本体は MIT ライセンスです。配布物に同梱する Windows
 
 | ファイル | 形式 |
 | --- | --- |
-| `Spellbook-Setup-v<版>-win-x64.exe` | インストーラー。スタートメニューへの登録とアンインストールまで行います。管理者権限は要りません |
+| `Spellbook-Setup-v<版>-win-x64.exe` | インストーラー。スタートメニューへの登録とアンインストールまで行います。自分だけに入れるなら、管理者権限は要りません |
 | `Spellbook-v<版>-win-x64.zip` | 展開して使う形式。好きな場所に置けます |
 
 ARM64 の PC では、ファイル名が `-win-arm64` のものを使ってください。x64 版と ARM64 版は入れ替えて使えません。
@@ -121,6 +121,7 @@ macOS や Linux ではビルドできません。
 
 - Windows（CI は GitHub Actions の `windows-latest`）
 - .NET 10 SDK（版は [`global.json`](global.json)）
+- 配布用の発行をする場合は、Visual Studio または Build Tools の C++ ビルドツール（Native AOT のリンクに使います）
 - インストーラーを作る場合は [Inno Setup](https://jrsoftware.org/isinfo.php) 6.3 以降
 
 ```bash
@@ -133,16 +134,17 @@ dotnet test Spellbook.sln -c Debug --filter "Category!=Performance"
 
 性能テスト（`Category=Performance`）は他のテストと CPU を奪い合って閾値が揺れるため、一括実行から外しています。
 
-配布用の発行は、ランタイム識別子を必ず指定します。指定しないと自己完結の設定が効きません。
+配布用の発行は Native AOT で行います。ランタイム識別子を必ず指定してください。指定しないと自己完結と Native AOT の設定が効きません。
+出力先に前の発行の結果が残っているときは、先にフォルダーを消してください。
 
 ```bash
 dotnet publish src/Spellbook.App/Spellbook.App.csproj -c Release -r win-x64 -o artifacts/win-x64/Spellbook
 ```
 
-インストーラーの版は、発行した `Spellbook.dll` の製品バージョンから取って渡します（PowerShell）。
+インストーラーの版は、発行した `Spellbook.exe` の製品バージョンから取って渡します（PowerShell）。
 
 ```powershell
-$version = (Get-Item artifacts/win-x64/Spellbook/Spellbook.dll).VersionInfo.ProductVersion
+$version = (Get-Item artifacts/win-x64/Spellbook/Spellbook.exe).VersionInfo.ProductVersion
 iscc "/DAppVersion=$version" /DArch=x64 installer/Spellbook.iss
 ```
 

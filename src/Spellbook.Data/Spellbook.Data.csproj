@@ -5,6 +5,8 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>Spellbook.Data</RootNamespace>
+    <!-- Native AOT で発行するので、動かないコード（反射・動的コード生成）をビルドの時点で警告する。 -->
+    <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
 
   <ItemGroup>

@@ -104,7 +104,7 @@ public sealed partial class SettingsWindow : Window
         var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(handle);
         var appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId);
 
-        if (appWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
+        if (appWindow.GetOverlappedPresenter() is { } presenter)
         {
             // 最小化・最大化の両方を落とすとボタン自体が消え、閉じるだけが残る。
             // 片方だけ落とすと無効状態で表示され続けるので、必ず両方を落とす。
@@ -133,9 +133,6 @@ public sealed partial class SettingsWindow : Window
 
     /// <summary>ショートカットの変更。メイン画面の <see cref="KeyRouter"/> を作り直させる。</summary>
     public event Action<HotkeySettings>? HotkeysChanged;
-
-    /// <summary>アプリ内ショートカット 1 行分の表示。</summary>
-    public sealed record InAppRow(string Name, string DisplayName, string Key, bool CanChange);
 
     private readonly ObservableCollection<InAppRow> _inAppRows = [];
 
@@ -429,7 +426,7 @@ public sealed partial class SettingsWindow : Window
     private async void OnExport(object sender, RoutedEventArgs e)
     {
         var picker = new FileSavePicker { SuggestedFileName = SettingsViewModel.DefaultExportFileName };
-        picker.FileTypeChoices.Add("CSV", [".csv"]);
+        picker.FileTypeChoices.Add("CSV", WinRTStringList.Of(".csv"));
         InitializeWithWindow(picker);
 
         var file = await picker.PickSaveFileAsync();
@@ -486,7 +483,7 @@ public sealed partial class SettingsWindow : Window
     private async void OnBackupSettings(object sender, RoutedEventArgs e)
     {
         var picker = new FileSavePicker { SuggestedFileName = SettingsViewModel.DefaultBackupFileName };
-        picker.FileTypeChoices.Add("JSON", [".json"]);
+        picker.FileTypeChoices.Add("JSON", WinRTStringList.Of(".json"));
         InitializeWithWindow(picker);
 
         var file = await picker.PickSaveFileAsync();
@@ -644,3 +641,6 @@ public sealed partial class SettingsWindow : Window
         await ResetLaunchCountsRequested.Invoke();
     }
 }
+
+/// <summary>アプリ内ショートカット 1 行分の表示（設定画面の一覧）。</summary>
+public sealed record InAppRow(string Name, string DisplayName, string Key, bool CanChange);

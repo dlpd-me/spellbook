@@ -131,8 +131,8 @@ public sealed class AppLauncherViewModelTests
     /// `/app` は入力欄に残さない。
     /// </summary>
     /// <remarks>
-    /// 実機で切り替えのコマンドが残ったまま絞り込みに使われ、どのアプリにも一致しない不具合が出た
-    /// （2026-08-20）。ViewModel 側が空にしていることをここで押さえ、表示側の追随は
+    /// 切り替えのコマンドが残ったまま絞り込みに使われると、どのアプリにも一致しない。
+    /// ViewModel 側が空にしていることをここで押さえ、表示側の追随は
     /// `MainWindow.SyncLauncher` が行う。
     /// </remarks>
     [Fact]

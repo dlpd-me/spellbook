@@ -248,7 +248,7 @@ public sealed class OpenProgressTests
     public async Task LateFailure_IsShownTheNextTimeTheWindowAppears()
     {
         // 前面を取られて閉じた後に、シェルが失敗を返した（利用者が他を押した場合など）。
-        // **次に画面を出したときに理由を出す**（利用者指示）。
+        // **次に画面を出したときに理由を出す**。
         var starter = new FailingGatedStarter();
         var context = Create();
         var viewModel = new MainViewModel(

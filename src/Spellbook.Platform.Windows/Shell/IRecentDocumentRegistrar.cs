@@ -10,7 +10,7 @@ namespace Spellbook.Platform.Windows.Shell;
 /// </summary>
 /// <remarks>
 /// **抽象を挟むのはテストのため。**実装は OS の履歴を書き換えるので、
-/// 単体テストから呼ぶと開発機の Recent Files が汚れる。
+/// 単体テストから呼ぶと、実行した PC の Recent Files が汚れる。
 /// </remarks>
 public interface IRecentDocumentRegistrar
 {

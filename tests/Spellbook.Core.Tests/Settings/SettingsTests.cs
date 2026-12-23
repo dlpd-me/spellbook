@@ -182,7 +182,7 @@ public sealed class SettingsTests
         Assert.False(settings.General.LaunchAtLogin);
         Assert.True(settings.General.FilesOnlyByDefault);
 
-        // 2026-08-18 に足した 3 つ。既存の settings.json には無いので既定値が入る。
+        // 後の版で足した 3 つ。既存の settings.json には無いので既定値が入る。
         Assert.True(settings.General.SearchFullPath);
         Assert.False(settings.General.KeepSearchTextOnReopen);
         Assert.False(settings.General.ClearSearchTextWithEscape);

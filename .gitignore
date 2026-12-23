@@ -29,6 +29,13 @@ PublishOutput/
 *.db-shm
 *.db-wal
 
+# Signing keys and certificates (keep them in CI secrets, not in the repository)
+*.pfx
+*.p12
+*.snk
+*.pem
+*.key
+
 # Generated repository metadata (Graphify is disabled for this project)
 graphify-out/
 

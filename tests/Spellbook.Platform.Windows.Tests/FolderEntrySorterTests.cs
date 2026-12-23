@@ -16,7 +16,7 @@ namespace Spellbook.Platform.Windows.Tests;
 /// <para>
 /// **見るのは環境に依らず成立する性質だけ。**`StrCmpLogicalW` はエクスプローラーと同じ
 /// 関数なので同じ環境なら並びも一致するが、かなや記号の細かい順序まで環境をまたいで
-/// 同じとは限らない。そこは実機確認に回す。
+/// 同じとは限らない。細かい順序までは、ここでは確かめない。
 /// </para>
 /// </remarks>
 public sealed class FolderEntrySorterTests

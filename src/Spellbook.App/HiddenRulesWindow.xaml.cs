@@ -22,15 +22,6 @@ namespace Spellbook.App;
 /// </remarks>
 public sealed partial class HiddenRulesWindow : Window
 {
-    /// <summary>
-    /// 一覧の 1 行。表示用の文字列まで作って渡す。
-    /// </summary>
-    /// <remarks>
-    /// <see cref="HiddenRule"/> を直接束縛しないのは、種別と日付の書式を XAML 側の
-    /// コンバータに散らさないため。行の見た目に必要な形はここで揃える。
-    /// </remarks>
-    public sealed record HiddenRuleRow(HiddenRule Rule, string ScopeText, string Path, string CreatedText);
-
     private readonly HiddenRulesViewModel _viewModel;
     private readonly ObservableCollection<HiddenRuleRow> _rows = [];
 
@@ -70,7 +61,7 @@ public sealed partial class HiddenRulesWindow : Window
         var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(handle);
         var appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId);
 
-        if (appWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
+        if (appWindow.GetOverlappedPresenter() is { } presenter)
         {
             // 設定画面と同じ扱い。最小化・最大化を両方落として「閉じる」だけにする。
             presenter.IsMinimizable = false;
@@ -154,3 +145,12 @@ public sealed partial class HiddenRulesWindow : Window
         WinRT.Interop.InitializeWithWindow.Initialize(picker, handle);
     }
 }
+
+/// <summary>
+/// 一覧の 1 行。表示用の文字列まで作って渡す。
+/// </summary>
+/// <remarks>
+/// <see cref="HiddenRule"/> を直接束縛しないのは、種別と日付の書式を XAML 側の
+/// コンバータに散らさないため。行の見た目に必要な形はここで揃える。
+/// </remarks>
+public sealed record HiddenRuleRow(HiddenRule Rule, string ScopeText, string Path, string CreatedText);

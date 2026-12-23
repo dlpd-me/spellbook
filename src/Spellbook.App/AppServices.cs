@@ -41,7 +41,7 @@ public static class AppServices
         var logOptions = FileLoggerOptions.FromSettings(settingsLoad.Settings.Logging, LogDirectory);
         FileLogWriter.PruneOldFiles(LogDirectory, logOptions.RetentionDays, DateOnly.FromDateTime(DateTime.Now));
 
-        var loggerProvider = new FileLoggerProvider(logOptions);
+        var loggerProvider = new FileLoggerProvider(logOptions, SqliteExceptionDetails.Describe);
         services.AddSingleton(loggerProvider);
         services.AddLogging(builder =>
         {
@@ -112,7 +112,7 @@ public static class AppServices
         services.AddSingleton<IProcessStarter, ProcessStarter>();
 
         // 開いた対象を Windows の「最近使った項目」へ登録する。
-        // ここで渡さないと登録しない（テストは渡さず、開発機の履歴を汚さない）。
+        // ここで渡さないと登録しない（テストは渡さず、実行した PC の履歴を汚さない）。
         services.AddSingleton<IRecentDocumentRegistrar>(sp =>
             new RecentDocumentRegistrar(sp.GetService<ILogger<RecentDocumentRegistrar>>()));
 

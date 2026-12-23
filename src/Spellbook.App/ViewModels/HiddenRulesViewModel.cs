@@ -17,7 +17,7 @@ namespace Spellbook.App.ViewModels;
 /// 育ち得るため絞り込みが要り、それは設定画面の 1 セクションに収まる要素ではない。
 /// </remarks>
 [SupportedOSPlatform("windows")]
-public sealed class HiddenRulesViewModel : INotifyPropertyChanged
+public sealed partial class HiddenRulesViewModel : INotifyPropertyChanged
 {
     private readonly IHiddenRuleRepository _repository;
     private readonly ILogger _logger;

@@ -10,7 +10,7 @@ public sealed class TextWidthEstimatorTests
     private const double FontSize = 10.667;
 
     /// <summary>
-    /// Segoe UI 10.667 px での実測値（開発機、<c>Graphics.MeasureString</c>）。
+    /// Segoe UI 10.667 px での実測値（<c>Graphics.MeasureString</c>）。
     /// </summary>
     /// <remarks>
     /// 概算なので厳密一致は求めない。**系統的に外していないこと**を見る。
@@ -22,7 +22,7 @@ public sealed class TextWidthEstimatorTests
     [InlineData(@"C:\Users\user\Desktop\", 111)]
     [InlineData(@"C:\Users\user\Documents\GitHub\Spellbook\doc\", 235)]
     [InlineData(@"C:\Users\user\AppData\Roaming\Microsoft\Windows\Recent\", 292)]
-    [InlineData(@"\\MAC\HOME\GitHub\MyWork\", 151)]
+    [InlineData(@"\\NAS\HOME\GitHub\MyWork\", 149)]
     [InlineData(@"C:\Users\user\Documents\会議\2026\", 179)]
     [InlineData(@"C:\Users\user\Desktop\1234567890\", 172)]
     public void Estimate_IsWithinFifteenPercentOfTheMeasuredWidth(string text, double measured)

@@ -116,7 +116,7 @@ public sealed partial class MainWindow : Window
         var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(handle);
         var appWindow = AppWindow.GetFromWindowId(windowId);
 
-        if (appWindow.Presenter is OverlappedPresenter presenter)
+        if (appWindow.GetOverlappedPresenter() is { } presenter)
         {
             // 表示中は最前面。設定項目は設けない。
             presenter.IsAlwaysOnTop = true;
@@ -673,7 +673,7 @@ public sealed partial class MainWindow : Window
 
     private void SetAlwaysOnTop(bool onTop)
     {
-        if (AppWindow.Presenter is OverlappedPresenter presenter)
+        if (AppWindow.GetOverlappedPresenter() is { } presenter)
         {
             presenter.IsAlwaysOnTop = onTop;
         }
@@ -1392,7 +1392,8 @@ public sealed partial class MainWindow : Window
 
         foreach (var item in _viewModel.Results)
         {
-            if (ResultList.ContainerFromItem(item) is ListViewItem { ContentTemplateRoot: Grid root }
+            // ListViewItem とは書かない。Native AOT では基底の SelectorItem の実体で返り、判定が外れる。
+            if (ResultList.ContainerFromItem(item) is Microsoft.UI.Xaml.Controls.Primitives.SelectorItem { ContentTemplateRoot: Grid root }
                 && root.FindName("PathText") is TextBlock pathText)
             {
                 pathText.Text = RowPresentation.EllipsizedPath(item.TargetPath, AvailablePathWidth);

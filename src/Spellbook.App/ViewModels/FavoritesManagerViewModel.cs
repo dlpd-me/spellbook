@@ -17,7 +17,7 @@ namespace Spellbook.App.ViewModels;
 /// 一覧と追加・編集・削除・並び替え・入出力が要り、設定画面の 1 セクションには収まらない。
 /// </remarks>
 [SupportedOSPlatform("windows")]
-public sealed class FavoritesManagerViewModel : INotifyPropertyChanged
+public sealed partial class FavoritesManagerViewModel : INotifyPropertyChanged
 {
     private readonly IFavoriteRepository _repository;
     private readonly ILogger _logger;

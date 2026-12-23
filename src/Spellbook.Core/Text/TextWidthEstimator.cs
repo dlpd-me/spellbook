@@ -10,7 +10,7 @@ namespace Spellbook.Core.Text;
 /// 余裕があるのに短縮し、全角や大文字が多いパスでは過小に見積もって収まらなくなる。
 /// </para>
 /// <para>
-/// 実測（Segoe UI 10.667 px、この開発機）との比較。旧来の 6.2 px/文字 一律との差が大きい。
+/// 実測（Segoe UI 10.667 px、<c>Graphics.MeasureString</c>）との比較。旧来の 6.2 px/文字 一律との差が大きい。
 /// </para>
 /// <para>
 /// 例示のユーザー名は <c>user</c> に置き換えてある。実測値は小文字 4 字の別の名前で測ったもので、
@@ -19,7 +19,7 @@ namespace Spellbook.Core.Text;
 /// <list type="table">
 ///   <item><description><c>C:\Users\user\Desktop\</c>（22 字）… 実測 111 px / 本方式 121 px / 旧 136 px</description></item>
 ///   <item><description><c>C:\Users\user\Documents\GitHub\Spellbook\doc\</c>（45 字）… 実測 235 px / 本方式 246 px / 旧 279 px</description></item>
-///   <item><description><c>\\MAC\HOME\GitHub\MyWork\</c>（25 字）… 実測 151 px / 本方式 147 px / 旧 155 px</description></item>
+///   <item><description><c>\\NAS\HOME\GitHub\MyWork\</c>（25 字）… 実測 149 px / 本方式 147 px / 旧 155 px</description></item>
 ///   <item><description><c>C:\Users\user\Documents\会議\2026\</c>（32 字）… 実測 179 px / 本方式 183 px / 旧 198 px</description></item>
 /// </list>
 /// <para>

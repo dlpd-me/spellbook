@@ -63,7 +63,7 @@ public sealed partial class FavoritesWindow : Window
         var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(handle);
         var appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId);
 
-        if (appWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
+        if (appWindow.GetOverlappedPresenter() is { } presenter)
         {
             presenter.IsMinimizable = false;
             presenter.IsMaximizable = false;
@@ -302,7 +302,7 @@ public sealed partial class FavoritesWindow : Window
     private async void OnExportClick(object sender, RoutedEventArgs e)
     {
         var picker = new FileSavePicker { SuggestedFileName = "spellbook-favorites" };
-        picker.FileTypeChoices.Add("CSV", [".csv"]);
+        picker.FileTypeChoices.Add("CSV", WinRTStringList.Of(".csv"));
         InitializeWithWindow(picker);
 
         var file = await picker.PickSaveFileAsync();

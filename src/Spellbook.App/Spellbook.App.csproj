@@ -8,11 +8,19 @@
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <RootNamespace>Spellbook.App</RootNamespace>
+    <!-- Native AOT で発行するので、動かないコード（反射・動的コード生成）をビルドの時点で警告する。 -->
+    <IsAotCompatible>true</IsAotCompatible>
     <AssemblyName>Spellbook</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>assets\spellbook.ico</ApplicationIcon>
     <Platforms>x64;ARM64</Platforms>
     <UseWinUI>true</UseWinUI>
+    <!--
+      CsWinRT が、WinRT の境界を越える型（ItemsSource に渡すコレクションなど）の vtable を
+      ソース生成するのに要る。無いとトリミング・Native AOT で ItemsSource の代入が
+      ArgumentException で落ちる（JIT では実行時に補われるので気づかない）。
+    -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <PropertyGroup Label="発行設定">
@@ -24,7 +32,6 @@
     -->
     <EnableMsixTooling>true</EnableMsixTooling>
     <PublishSingleFile>false</PublishSingleFile>
-    <PublishTrimmed>false</PublishTrimmed>
   </PropertyGroup>
 
   <!--
@@ -36,7 +43,18 @@
   <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
     <SelfContained>true</SelfContained>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
-    <PublishReadyToRun>true</PublishReadyToRun>
+    <!--
+      Native AOT で発行する（トリミングも有効になる）。発行には C++ のリンカーが要る。
+      .NET のランタイムと Spellbook 自身のアセンブリは Spellbook.exe の 1 つに入り、
+      Spellbook.dll や coreclr.dll は出ない。
+      警告はまとめずに 1 件ずつ出す。TreatWarningsAsErrors により、AOT で動かないコードや
+      依存を足した時点で発行が止まる。
+    -->
+    <PublishAot>true</PublishAot>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <CsWinRTAotWarningLevel>2</CsWinRTAotWarningLevel>
+    <!-- ネイティブの .pdb は約 67 MB ある。発行フォルダへ入れない（参照先のぶんは下のターゲット）。 -->
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
   </PropertyGroup>
 
   <ItemGroup>
@@ -69,6 +87,16 @@
     <ItemGroup>
       <WindowsAppSdkComponentPackages Remove="@(WindowsAppSdkComponentPackages)"
                                       Condition="$([System.String]::Copy('%(Identity)').Replace('/', '\').ToLowerInvariant().Contains('\microsoft.windowsappsdk.ml\'))" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    参照しているプロジェクトの .pdb も発行フォルダへ入れない。IL 用なので、AOT の exe には役に立たない。
+  -->
+  <Target Name="SpellbookExcludeReferencedSymbols" AfterTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(PublishAot)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
     </ItemGroup>
   </Target>
 

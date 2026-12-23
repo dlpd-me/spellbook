@@ -3,6 +3,7 @@
     x:Class="Spellbook.App.SettingsWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Spellbook.App"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
@@ -164,18 +165,18 @@
                 <!-- 表示は全操作、変更は 4 つのみ。 -->
                 <ItemsControl x:Name="InAppList">
                     <ItemsControl.ItemTemplate>
-                        <DataTemplate>
+                        <DataTemplate x:DataType="local:InAppRow">
                             <Grid ColumnSpacing="8" Margin="0,4">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="200" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="{Binding DisplayName}" VerticalAlignment="Center" />
-                                <TextBox Grid.Column="1" Text="{Binding Key}" IsReadOnly="True" />
+                                <TextBlock Grid.Column="0" Text="{x:Bind DisplayName}" VerticalAlignment="Center" />
+                                <TextBox Grid.Column="1" Text="{x:Bind Key}" IsReadOnly="True" />
                                 <Button Grid.Column="2" Content="変更"
-                                        Tag="{Binding Name}"
-                                        IsEnabled="{Binding CanChange}"
+                                        Tag="{x:Bind Name}"
+                                        IsEnabled="{x:Bind CanChange}"
                                         Click="OnCaptureInApp" />
                             </Grid>
                         </DataTemplate>
