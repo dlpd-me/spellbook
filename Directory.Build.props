@@ -26,6 +26,27 @@
     <PackageReference Include="MinVer" PrivateAssets="all" />
   </ItemGroup>
 
+  <!--
+    NuGet の復元。
+    - packages.lock.json で、推移的なものも含めて版とハッシュを固定する。版を変えたら
+      `dotnet restore Spellbook.sln -p:RestoreForceEvaluate=true` で作り直してコミットする。
+      CI は環境変数 RestoreLockedMode=true でロックどおりに復元し、食い違いがあれば止まる（NU1004）。
+    - 配布対象の RID を常に宣言する。宣言が無いと、発行（-r を付けた復元）だけがロックと食い違う。
+      テストは RID を付けて発行しないので対象にしない。
+    - 既知の脆弱性は、推移的な依存も含めて復元のたびに調べる（NU1901〜NU1904）。
+      SDK の既定に任せず明示する。TreatWarningsAsErrors により、見つかれば復元が止まる。
+    - Linux でも復元できるようにする（EnableWindowsTargeting）。GitHub が依存関係を調べるジョブは Linux で動く。
+      復元のためだけのもので、Windows でのビルドには影響しない。
+  -->
+  <PropertyGroup>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RuntimeIdentifiers Condition="!$(MSBuildProjectName.EndsWith('.Tests'))">win-x64;win-arm64</RuntimeIdentifiers>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+
   <PropertyGroup>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
@@ -61,6 +82,9 @@
   <PropertyGroup>
     <Product Condition="'$(RuntimeIdentifier)' == 'win-x64'">Spellbook (x64)</Product>
     <Product Condition="'$(RuntimeIdentifier)' == 'win-arm64'">Spellbook (ARM64)</Product>
+    <!-- ランタイム非同梱版（Lite）は、詳細タブで同梱版と見分けられるようにする。 -->
+    <Product Condition="'$(SpellbookLite)' == 'true' and '$(RuntimeIdentifier)' == 'win-x64'">Spellbook (x64, Lite)</Product>
+    <Product Condition="'$(SpellbookLite)' == 'true' and '$(RuntimeIdentifier)' == 'win-arm64'">Spellbook (ARM64, Lite)</Product>
   </PropertyGroup>
 
   <!--

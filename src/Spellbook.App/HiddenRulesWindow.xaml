@@ -62,7 +62,7 @@
                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="local:HiddenRuleRow">
-                        <Grid ColumnSpacing="12" Padding="0,6">
+                        <Grid ColumnSpacing="12" Padding="0,6" AutomationProperties.Name="{x:Bind AutomationName}">
                             <Grid.ColumnDefinitions>
                                 <!-- 種別を左端に置く。解除の影響が押す前に分かる必要がある。 -->
                                 <ColumnDefinition Width="96" />

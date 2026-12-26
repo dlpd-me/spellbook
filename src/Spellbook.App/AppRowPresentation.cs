@@ -21,6 +21,14 @@ public sealed record AppRow(
     string LaunchText,
     string LocationText)
 {
+    /// <summary>
+    /// スクリーンリーダーへ読ませる文字列。画面の並びと同じ「表示名、起動回数、パス」。
+    /// </summary>
+    /// <remarks>
+    /// 行に名前が無いと、支援技術にはこの型の <c>ToString()</c> がそのまま渡る。
+    /// </remarks>
+    public string AutomationName => $"{DisplayName}、{LaunchText}、{LocationText}";
+
     /// <summary>パスを持たない項目に出す種別。空欄にしない。</summary>
     public const string NoPathText = "アプリ（実体パスなし）";
 

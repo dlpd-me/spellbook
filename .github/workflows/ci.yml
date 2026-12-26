@@ -9,7 +9,10 @@ name: CI
 
 # push で走らせるのは main とタグだけ。作業ブランチは PR を開いたときに走る。
 # PR と main への push はビルドとテストだけ。発行・梱包はタグと手動実行に限る。
-# リポジトリが非公開だと windows-latest は分を 2 倍で数え、無料枠（月 2,000 分）を
+# どの契機でも、最初に plan がビルドとテストの要否を決める（tools/ci/plan_tests.py）。
+# paths-ignore は使わない。ワークフローごと省くと、必須にしたチェックが Pending のまま残る。
+# ジョブの if で省けば「skipped」が報告され、待ちにならない。
+# リポジトリが非公開だと契約に含まれる枠を使い、windows のランナーは Linux より単価が高い。
 # 使い切ると、予算 0 ドルの設定ではその月の残りは一切起動しなくなる。
 on:
   push:
@@ -17,29 +20,110 @@ on:
     tags: ['v*']
   pull_request:
     branches: [main]
+  # 手動実行。既定ではタグの push と同じく同梱版だけを作り、Release に載せる直前の検証まで試す。
+  # Release は作らない。Lite に関わるものを変えたときは include_lite を付ける。
   workflow_dispatch:
+    inputs:
+      include_lite:
+        description: Lite 版も発行して試験する
+        type: boolean
+        default: false
 
 env:
   DOTNET_NOLOGO: 'true'
   DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  # 復元を packages.lock.json どおりに限る。MSBuild が環境変数をプロパティとして読むので、
+  # 発行（dotnet publish）の中で走る暗黙の復元にも効く。食い違いがあれば NU1004 で止まる。
+  RestoreLockedMode: 'true'
+
+# 既定は読み取りだけ。書き込みは release ジョブだけに与える。
+permissions:
+  contents: read
+
+# 同じ PR に新しいコミットが来たら、古い実行を止める。
+# main・タグ・手動実行は実行ごとに別のグループにして、互いに止めも待たせもしない。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  plan:
+    # ビルドとテストを省けるかを決める。省けるのは、文書だけの変更と、同じ内容を試して通っているときだけ。
+    # タグでは常に走らせる。タグでもこのジョブ自体は動かす（省くと、後ろのジョブまで省かれる）。
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # 過去の実行の結果を読む。
+      actions: read
+    outputs:
+      tests: ${{ steps.plan.outputs.tests }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # PR は合わせたコミットとその親だけで足りる。ほかは push 前の先端までの履歴を見る。
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
+          persist-credentials: false
+
+      - name: 判定の自己テスト
+        run: python3 tools/ci/plan_tests.py --self-test
+
+      - name: ビルドとテストの要否を決める
+        id: plan
+        env:
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/plan_tests.py
+
+      # 後の実行が、省くと決めて省いたのかをこの名前から読む（plan_tests.py の DECISION_STEP）。
+      - name: 判定 ${{ steps.plan.outputs.tests }}
+        run: 'true'
+
   build-and-test:
+    needs: plan
+    # 省くのは、省いてよいと決まったときだけ。plan が失敗して値が無ければ走らせる。
+    if: ${{ !cancelled() && needs.plan.outputs.tests != 'light' && needs.plan.outputs.tests != 'reuse' }}
     runs-on: windows-latest
 
     # 既定の打ち切りは 6 時間。テストが停止したとき、それだけ待つ意味はない。
-    # リポジトリが非公開だと windows-latest は分単価が 2 倍で、空費が大きい。
+    # リポジトリが非公開だと windows-latest は分単価が高く、空費が大きい。
     timeout-minutes: 30
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 以降の手順で git の認証は使わない。トークンを .git/config に残さない。
+          persist-credentials: false
 
-      - uses: actions/setup-dotnet@v4
+      # PR では main と合わせた結果を試す。後の実行が、同じ内容を試したかをステップの名前から
+      # 読む（plan_tests.py の TREE_STEP）。
+      - name: 取り出したツリーを調べる
+        id: tree
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+        shell: bash
+
+      - name: 検証するツリー ${{ steps.tree.outputs.tree }}
+        run: 'true'
+        shell: bash
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
+      - name: 公開する配布物の検証を確かめる
+        # release ジョブはタグの push でしか動かないので、使う検証はここで試す。
+        run: ./tools/packaging/Test-ReleaseFiles.ps1
+        shell: pwsh
+
       - name: 復元
         run: dotnet restore Spellbook.sln
+
+      - name: 使った版を記録
+        run: ./tools/packaging/Write-BuildVersions.ps1 -Title 'ビルドとテストに使った版'
+        shell: pwsh
 
       - name: ビルド
         run: dotnet build Spellbook.sln -c Release --no-restore
@@ -109,7 +193,7 @@ jobs:
       - name: 停止したテストのダンプを回収
         # ダンプが出るのは停止したときだけ。成功時は何も無いので if-no-files-found: ignore。
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-results
           path: artifacts/test-results
@@ -118,27 +202,42 @@ jobs:
   publish:
     # 発行・梱包はタグと手動実行のときだけ。PR と main への push は
     # build-and-test だけで止め、配布物を作るための分を使わない。
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-    needs: build-and-test
+    #
+    # 手動実行では、同じ内容のテストが通っていれば build-and-test を省く（reuse）。省いたジョブが
+    # 上流にあると、既定の条件（success()）は成り立たないので、結果を自分で確かめる。
+    # 後ろに足すジョブ（test-arm64 など）も、同じ理由で needs の結果を書く。
+    if: >-
+      ${{ !cancelled()
+      && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
+      && needs.plan.result == 'success'
+      && (needs.build-and-test.result == 'success'
+      || (needs.build-and-test.result == 'skipped' && needs.plan.outputs.tests == 'reuse')) }}
+    needs: [plan, build-and-test]
     runs-on: windows-latest
 
     # 発行に加えてインストーラーの圧縮（lzma2/max + solid、約 100 MB が入力）と
     # Native AOT のコンパイルに数分かかる。既定の 6 時間は待たない。
-    timeout-minutes: 45
+    # include_lite を付けると、同梱版と Lite の 2 回ぶん。
+    timeout-minutes: 75
 
     strategy:
       fail-fast: false
       matrix:
         rid: [win-x64, win-arm64]
 
+    # 2 つのジョブで同じ値になる。
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # 版は git のタグから MinVer が決める。浅い取得ではタグも履歴も無く、
           # 0.0.0-alpha.0 になる。全履歴とタグを取る。
           fetch-depth: 0
+          persist-credentials: false
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
@@ -148,6 +247,11 @@ jobs:
           dotnet publish src/Spellbook.App/Spellbook.App.csproj
           -c Release -r ${{ matrix.rid }}
           -o artifacts/${{ matrix.rid }}/Spellbook
+
+      - name: 使った版を記録
+        # 配布物に入る .NET のランタイムと AOT のコンパイラの版は、RID を付けた復元にしか出ない。
+        run: ./tools/packaging/Write-BuildVersions.ps1 -Title '配布物に使った版（${{ matrix.rid }}）'
+        shell: pwsh
 
       - name: 同梱ファイルを追加
         run: |
@@ -175,7 +279,14 @@ jobs:
             'THIRD-PARTY-NOTICES.txt',
             'LICENSE.txt',
             'WindowsAppSDK-LICENSE.txt',
-            'WindowsAppSDK-NOTICE.txt'
+            'WindowsAppSDK-NOTICE.txt',
+            # WinUI の言語リソース。日本語・英語と、最終の代替言語（en-us）。
+            'ja-JP\Microsoft.ui.xaml.dll.mui',
+            'ja-JP\Microsoft.UI.Xaml.Phone.dll.mui',
+            'en-us\Microsoft.ui.xaml.dll.mui',
+            'en-us\Microsoft.UI.Xaml.Phone.dll.mui',
+            'en-GB\Microsoft.ui.xaml.dll.mui',
+            'en-GB\Microsoft.UI.Xaml.Phone.dll.mui'
           )
           $missing = $required | Where-Object { -not (Test-Path (Join-Path $root $_)) }
           if ($missing) { throw "必要なファイルがありません: $($missing -join ', ')" }
@@ -218,11 +329,20 @@ jobs:
             Where-Object { [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($_.FullName)) -match 'Microsoft\.Windows\.AI\.MachineLearning|System\.Numerics\.Tensors' }
           if ($mentions) { throw "Windows ML への参照が残っています: $($mentions.Name -join ', ')" }
 
+          # 用途を確かめていない言語リソースは、除かずに残して知らせる。
+          $rootPath = (Resolve-Path $root).Path
+          $unknown = Get-ChildItem $root -Recurse -File |
+            Where-Object { $_.Extension -eq '.mui' -or ($_.Name -like '*.resources.dll' -and $_.DirectoryName -ne $rootPath) } |
+            ForEach-Object { [IO.Path]::GetRelativePath($rootPath, $_.FullName) } |
+            Where-Object { $_ -notin $required }
+          if ($unknown) { Write-Host "::warning::扱いを決めていない言語リソースがあります: $($unknown -join ', ')" }
+
           $size = (Get-ChildItem $root -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
           Write-Host ("発行フォルダ: {0:N1} MB" -f $size)
         shell: pwsh
 
       - name: バージョンを読む
+        id: version
         # 版は発行した Spellbook.exe の製品バージョン（InformationalVersion）から取る。
         # git のタグから MinVer がビルド時に決めた値で、詳細タブに出るものと同じ。
         # ZIP・インストーラー・差分更新版のファイル名に使う。
@@ -243,6 +363,7 @@ jobs:
             }
           }
           "APP_VERSION=$appVersion" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "version=$appVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
         shell: pwsh
 
       - name: 梱包
@@ -299,7 +420,10 @@ jobs:
       - name: インストーラーを動かして確かめる
         # ランナーは x64 で、管理者として動く。ARM64 のインストーラーはここでは動かせない。
         if: matrix.rid == 'win-x64'
-        run: ./tools/packaging/Test-Installer.ps1 -Setup "artifacts/Spellbook-Setup-v$env:APP_VERSION-win-x64.exe"
+        run: |
+          # こちらを先に動かす。次の試験はアプリを起動して設定と履歴を作るので、後では「使われている」とみなして止まる。
+          ./tools/packaging/Test-LanguageRemoval.ps1 -Setup "artifacts/Spellbook-Setup-v$env:APP_VERSION-win-x64.exe"
+          ./tools/packaging/Test-Installer.ps1 -Setup "artifacts/Spellbook-Setup-v$env:APP_VERSION-win-x64.exe"
         shell: pwsh
 
       - name: 差分更新版を作成
@@ -347,7 +471,96 @@ jobs:
           if (-not $made) { Skip-Update "$prev から削除されたファイルがあります（ログを参照）。" }
         shell: pwsh
 
-      - uses: actions/upload-artifact@v4
+      # Lite は正式に配布していない。手動実行で include_lite を付けたときだけ作って確かめる。
+      - name: Lite を発行
+        if: inputs.include_lite
+        # Windows App Runtime を同梱しない版。.NET は同梱版と同じく Native AOT で exe に入る。
+        # ZIP の中のフォルダ名も変え、同梱版や差分更新版を上から展開しても混ざらないようにする。
+        run: |
+          $root = "artifacts/lite/${{ matrix.rid }}/Spellbook-Lite"
+          dotnet publish src/Spellbook.App/Spellbook.App.csproj -c Release -r ${{ matrix.rid }} -p:SpellbookLite=true -o $root
+          if ($LASTEXITCODE -ne 0) { throw "発行に失敗しました" }
+          Copy-Item dist/README.txt, dist/README-Lite.txt, dist/THIRD-PARTY-NOTICES.txt, dist/WindowsAppSDK-LICENSE.txt, dist/WindowsAppSDK-NOTICE.txt $root
+          Copy-Item LICENSE $root/LICENSE.txt
+
+          $missing = 'Spellbook.exe', 'Spellbook.pri', 'Microsoft.WindowsAppRuntime.Bootstrap.dll', 'e_sqlite3.dll' |
+            Where-Object { -not (Test-Path (Join-Path $root $_)) }
+          if ($missing) { throw "必要なファイルがありません: $($missing -join ', ')" }
+          $unexpected = 'Microsoft.ui.xaml.dll', 'Spellbook.dll', 'coreclr.dll', 'onnxruntime.dll', 'DirectML.dll' |
+            Where-Object { Test-Path (Join-Path $root $_) }
+          if ($unexpected) { throw "Lite に入れないファイルがあります: $($unexpected -join ', ')" }
+          if (Get-ChildItem $root -Recurse -File -Filter *.pdb) { throw ".pdb が発行物にあります" }
+          $version = [Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path "$root/Spellbook.exe")).ProductVersion
+          if ($version -ne $env:APP_VERSION) { throw "同梱版（$env:APP_VERSION）と版が違います: $version" }
+        shell: pwsh
+
+      - name: Lite を梱包し、容量を記録
+        if: inputs.include_lite
+        run: |
+          $arch = '${{ matrix.rid }}' -replace '^win-', ''
+          $root = "artifacts/lite/${{ matrix.rid }}/Spellbook-Lite"
+          Compress-Archive -Path $root -DestinationPath "artifacts/Spellbook-Lite-v$env:APP_VERSION-${{ matrix.rid }}.zip" -CompressionLevel Optimal
+          & $env:ISCC "/DAppVersion=$env:APP_VERSION" "/DArch=$arch" /DLite installer\Spellbook.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC が失敗しました（終了コード $LASTEXITCODE）" }
+
+          function Get-SizeMB([string] $path) {
+            '{0:N1} MB' -f ((Get-ChildItem $path -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
+          }
+          $summary = @(
+            "### 配布物の容量（${{ matrix.rid }}）", '',
+            '| | 同梱版 | Lite |', '| --- | ---: | ---: |',
+            "| 展開後 | $(Get-SizeMB "artifacts/${{ matrix.rid }}/Spellbook") | $(Get-SizeMB $root) |",
+            "| ZIP | $(Get-SizeMB "artifacts/Spellbook-v$env:APP_VERSION-${{ matrix.rid }}.zip") | $(Get-SizeMB "artifacts/Spellbook-Lite-v$env:APP_VERSION-${{ matrix.rid }}.zip") |",
+            "| インストーラー | $(Get-SizeMB "artifacts/Spellbook-Setup-v$env:APP_VERSION-${{ matrix.rid }}.exe") | $(Get-SizeMB "artifacts/Spellbook-Lite-Setup-v$env:APP_VERSION-${{ matrix.rid }}.exe") |"
+          )
+          $summary | Write-Host
+          $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+        shell: pwsh
+
+      - name: Lite の試験用のインストーラーを作成
+        if: inputs.include_lite
+        # 配らない。ランタイムの最低の版を変え、「導入に成功しても足りない」「調べられない」を起こす。
+        run: |
+          $arch = '${{ matrix.rid }}' -replace '^win-', ''
+          foreach ($test in @(@('shortage', '2.7.60000.0'), @('unknown', '2.0'))) {
+            & $env:ISCC /Q "/DAppVersion=$env:APP_VERSION" "/DArch=$arch" /DLite /DFastBuild "/DRuntimeMinVersion=$($test[1])" `
+              "/Oartifacts\installer-test" "/F$($test[0])" installer\Spellbook.iss
+            if ($LASTEXITCODE -ne 0) { throw "ISCC が失敗しました（終了コード $LASTEXITCODE）" }
+          }
+        shell: pwsh
+
+      - name: Lite のインストーラーを動かして確かめる
+        # ランタイムが揃っていないランナーで、取得から導入、同梱版との入れ替え、失敗したときの扱いまでを通す。
+        # ARM64 は、このジョブの後に ARM64 のランナーで確かめる。
+        if: matrix.rid == 'win-x64' && inputs.include_lite
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # .NET の DLL を同梱していた最後の版。公開した実物から切り替えて確かめる。
+          gh release download v0.9.1 --repo $env:GITHUB_REPOSITORY --pattern 'Spellbook-Setup-v0.9.1-win-x64.exe' --dir incoming/previous
+          if ($LASTEXITCODE -ne 0) { throw '0.9.1 のインストーラーを取得できない' }
+          $arguments = @{
+            LiteSetup     = "artifacts/Spellbook-Lite-Setup-v$env:APP_VERSION-win-x64.exe"
+            BundledSetup  = "artifacts/Spellbook-Setup-v$env:APP_VERSION-win-x64.exe"
+            LiteDir       = 'artifacts/lite/win-x64/Spellbook-Lite'
+            LiteZip       = "artifacts/Spellbook-Lite-v$env:APP_VERSION-win-x64.zip"
+            ShortageSetup = 'artifacts/installer-test/shortage.exe'
+            UnknownSetup  = 'artifacts/installer-test/unknown.exe'
+            ManagedSetup  = 'incoming/previous/Spellbook-Setup-v0.9.1-win-x64.exe'
+            Arch          = 'x64'
+          }
+          ./tools/packaging/Test-LiteInstaller.ps1 @arguments
+        shell: pwsh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.rid == 'win-arm64' && inputs.include_lite
+        with:
+          name: installer-test-win-arm64
+          path: artifacts/installer-test/*.exe
+          if-no-files-found: error
+          retention-days: 1
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Spellbook-${{ matrix.rid }}
           # 一致したファイルの共通の親（artifacts/）が成果物の根になるので、
@@ -356,46 +569,157 @@ jobs:
             artifacts/Spellbook-v*-${{ matrix.rid }}.zip
             artifacts/Spellbook-Setup-v*-${{ matrix.rid }}.exe
             artifacts/Spellbook-Update-v*-${{ matrix.rid }}.zip
+            artifacts/Spellbook-Lite-v*-${{ matrix.rid }}.zip
+            artifacts/Spellbook-Lite-Setup-v*-${{ matrix.rid }}.exe
           if-no-files-found: error
+
+  test-arm64:
+    # ARM64 の配布物を、ARM64 の Windows 11 で実際に動かす。発行は x64 のランナーで済ませてある。
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Spellbook-win-arm64
+          path: incoming/release
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.include_lite
+        with:
+          name: installer-test-win-arm64
+          path: incoming/test
+
+      - name: 同梱版のインストーラーを動かして確かめる
+        run: |
+          $setup = (Get-Item incoming/release/Spellbook-Setup-v*-win-arm64.exe).FullName
+          # 順番は x64 と同じ。次の試験はアプリを起動して設定と履歴を作る。
+          ./tools/packaging/Test-LanguageRemoval.ps1 -Setup $setup
+          ./tools/packaging/Test-Installer.ps1 -Setup $setup
+        shell: pwsh
+
+      - name: Lite のインストーラーを動かして確かめる
+        if: inputs.include_lite
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.9.1 --repo $env:GITHUB_REPOSITORY --pattern 'Spellbook-Setup-v0.9.1-win-arm64.exe' --dir incoming/previous
+          if ($LASTEXITCODE -ne 0) { throw '0.9.1 のインストーラーを取得できない' }
+          $zip = (Get-Item incoming/release/Spellbook-Lite-v*-win-arm64.zip).FullName
+          Expand-Archive $zip incoming/lite
+          $arguments = @{
+            LiteSetup     = (Get-Item incoming/release/Spellbook-Lite-Setup-v*-win-arm64.exe).FullName
+            BundledSetup  = (Get-Item incoming/release/Spellbook-Setup-v*-win-arm64.exe).FullName
+            LiteDir       = 'incoming/lite/Spellbook-Lite'
+            LiteZip       = $zip
+            ShortageSetup = 'incoming/test/shortage.exe'
+            UnknownSetup  = 'incoming/test/unknown.exe'
+            ManagedSetup  = 'incoming/previous/Spellbook-Setup-v0.9.1-win-arm64.exe'
+            Arch          = 'arm64'
+          }
+          ./tools/packaging/Test-LiteInstaller.ps1 @arguments
+        shell: pwsh
+
+  rehearse-release:
+    # タグを打たずに、release ジョブと同じ成果物の取り出しと検証までを試す。Release は作らない。
+    if: >-
+      ${{ !cancelled()
+      && github.event_name == 'workflow_dispatch' && !inputs.include_lite
+      && needs.publish.result == 'success' && needs.test-arm64.result == 'success' }}
+    needs: [publish, test-arm64]
+    runs-on: windows-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/packaging/Get-ReleaseFiles.ps1
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Spellbook-win-x64
+          path: incoming/win-x64
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Spellbook-win-arm64
+          path: incoming/win-arm64
+
+      - name: 配布物を確かめる
+        env:
+          VERSION: ${{ needs.publish.outputs.version }}
+        run: |
+          $files = @(./tools/packaging/Get-ReleaseFiles.ps1 -Root incoming -Tag "v$env:VERSION" -Rehearsal)
+          Get-Item -LiteralPath $files | Format-Table Name, Length -AutoSize
+        shell: pwsh
 
   release:
     # タグ push のときだけ Release を作る。手動実行（workflow_dispatch）でタグを選んだ
     # ときも github.ref はタグになるので、イベントも見る。手動の試走は成果物の保存までで止める。
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: publish
+    needs: [publish, test-arm64]
     runs-on: windows-latest
     permissions:
       contents: write
 
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: Spellbook-*
-          merge-multiple: true
-
-      - name: 配布物を確かめる
-        # ZIP とインストーラーの 4 つは必須。差分更新版は作らない回があるので任意。
-        # 名前の版はタグと同じであること。
+      - name: タグを確かめる
+        # 公開してよいのは、main に入ったコミットに付けた v1.2.3 の形のタグだけ。
+        # レビューを経ていないブランチにタグを打っても Release は作らない。
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          $v = $env:GITHUB_REF_NAME
-          $required = @(
-            "Spellbook-$v-win-x64.zip", "Spellbook-$v-win-arm64.zip",
-            "Spellbook-Setup-$v-win-x64.exe", "Spellbook-Setup-$v-win-arm64.exe"
-          )
-          $missing = $required | Where-Object { -not (Test-Path $_) }
-          if ($missing) { throw "配布物がありません: $($missing -join ', ')" }
-          Get-ChildItem Spellbook-* | Format-Table Name, Length -AutoSize
+          if ($env:GITHUB_REF_NAME -cnotmatch '^v\d+\.\d+\.\d+$') {
+            throw "リリース用のタグの形ではありません: $env:GITHUB_REF_NAME"
+          }
+          # behind / identical = タグのコミットが main に含まれる。ahead / diverged = 含まれない。
+          $status = gh api "repos/$env:GITHUB_REPOSITORY/compare/main...$env:GITHUB_SHA" --jq .status
+          if ($LASTEXITCODE -ne 0) { throw "main との関係を確かめられません" }
+          if ($status -notin 'behind', 'identical') {
+            throw "タグのコミットが main に含まれていません（$status）"
+          }
         shell: pwsh
 
-      - uses: softprops/action-gh-release@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # 取り出すのは配布物の検証のスクリプトだけ。main に入ったコミットだと上で確かめている。
         with:
-          files: |
-            Spellbook-v*-win-x64.zip
-            Spellbook-v*-win-arm64.zip
-            Spellbook-Setup-v*-win-x64.exe
-            Spellbook-Setup-v*-win-arm64.exe
-            Spellbook-Update-v*-win-x64.zip
-            Spellbook-Update-v*-win-arm64.zip
+          persist-credentials: false
+          sparse-checkout: tools/packaging/Get-ReleaseFiles.ps1
+          sparse-checkout-cone-mode: false
+
+      # 発行ジョブの 2 件だけを、完全に一致する名前で、別のフォルダへ取り出す。
+      # まとめて取り出すと、同じ接頭辞の別の成果物が混ざったり、同名のファイルが上書きされたりする。
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Spellbook-win-x64
+          path: incoming/win-x64
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Spellbook-win-arm64
+          path: incoming/win-arm64
+
+      - name: 配布物を確かめる
+        # 同梱版の ZIP とインストーラーの 4 つは必須。差分更新版は作らない回があるので任意。
+        # 想定と違うものが 1 つでもあれば止め、検証したパスだけを次の手順へ渡す。
+        id: verify
+        run: |
+          $files = @(./tools/packaging/Get-ReleaseFiles.ps1 -Root incoming -Tag $env:GITHUB_REF_NAME)
+          Get-Item -LiteralPath $files | Format-Table Name, Length -AutoSize
+          "files<<END_OF_FILES`n$($files -join "`n")`nEND_OF_FILES" |
+            Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+        shell: pwsh
+
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          files: ${{ steps.verify.outputs.files }}
           generate_release_notes: true
-          # 差分更新版が無い回でも止めない。必須の 4 つは上で確かめている。
-          fail_on_unmatched_files: false
+          fail_on_unmatched_files: true

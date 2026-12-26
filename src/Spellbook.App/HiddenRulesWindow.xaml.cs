@@ -153,4 +153,10 @@ public sealed partial class HiddenRulesWindow : Window
 /// <see cref="HiddenRule"/> を直接束縛しないのは、種別と日付の書式を XAML 側の
 /// コンバータに散らさないため。行の見た目に必要な形はここで揃える。
 /// </remarks>
-public sealed record HiddenRuleRow(HiddenRule Rule, string ScopeText, string Path, string CreatedText);
+public sealed record HiddenRuleRow(HiddenRule Rule, string ScopeText, string Path, string CreatedText)
+{
+    /// <summary>
+    /// スクリーンリーダーへ読ませる文字列。画面の並びと同じ「種別、パス、登録日」。
+    /// </summary>
+    public string AutomationName => $"{ScopeText}、{Path}、{CreatedText}";
+}

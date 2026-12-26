@@ -210,7 +210,7 @@
             </ListView.ItemContainerTransitions>
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:AppRow">
-                    <Grid Padding="0,6" ColumnSpacing="12">
+                    <Grid Padding="0,6" ColumnSpacing="12" AutomationProperties.Name="{x:Bind AutomationName}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
@@ -266,7 +266,7 @@
             </ListView.ItemContainerTransitions>
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="local:FavoriteRow">
-                    <Grid Padding="0,6" ColumnSpacing="12">
+                    <Grid Padding="0,6" ColumnSpacing="12" AutomationProperties.Name="{x:Bind AutomationName}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />

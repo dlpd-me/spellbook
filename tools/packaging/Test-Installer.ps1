@@ -5,7 +5,7 @@
 
 .DESCRIPTION
   それぞれの対象で、導入先・登録先・起動・対象の取り違えの拒否・アンインストールを確かめる。
-  **実行した PC へ本物の AppId で導入して消す**ので、使い捨ての環境（CI）だけで使う。
+  **実行した PC へ本物の AppId で導入して消す**ので、GitHub が用意する使い捨てのランナーだけで動く。
   管理者として動いていることが前提。Spellbook が導入済みなら、何も変えずに止まる。
   標準ユーザーを一時的に作り、その人の「現在のユーザーのみ」の導入を、別の管理者として動く
   「すべてのユーザー」のインストーラーが見つけることも確かめる（別の資格情報で昇格したときと同じ状態）。
@@ -17,7 +17,9 @@ param([Parameter(Mandatory)] [string] $Setup)
 
 $ErrorActionPreference = 'Stop'
 
-if (-not $env:CI) { throw 'CI 以外では実行しない（導入済みの Spellbook を上書きし、消してしまうため）' }
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
+    throw 'GitHub が用意する使い捨てのランナー以外では実行しない（導入済みの Spellbook を上書きし、消してしまうため）'
+}
 
 $Setup = (Resolve-Path $Setup).Path
 $uninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{8F3C1D6A-2B44-4E7A-9C15-6D0A7B2E9F31}_is1'
@@ -113,12 +115,14 @@ $modes = @(
        Menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Spellbook.lnk" }
 )
 
-# 導入済みの Spellbook を上書きして消さないよう、最初の導入より前に止める。CI の自前のランナーは使い捨てとは限らない。
+# 導入済みの Spellbook を上書きして消さないよう、最初の導入より前に止める。
+$data = "$env:LOCALAPPDATA\Spellbook"
 $existing = @(
     $modes | ForEach-Object { $_.Dir; $_.Key; $_.Menu } | Where-Object { Test-Path $_ }
     Get-ChildItem Registry::HKEY_USERS -ErrorAction Ignore |
         ForEach-Object { "Registry::$($_.Name)\$uninstallKey" } | Where-Object { Test-Path $_ }
     if ($null -ne (Get-ItemProperty $runKey -Name Spellbook -ErrorAction Ignore)) { "$runKey の Spellbook" }
+    if (Test-Path $data) { $data }
 )
 if ($existing) { throw "Spellbook が導入済みなので実行しない（何も変えていない）:`n$($existing -join "`n")" }
 
@@ -187,5 +191,8 @@ finally {
     if ($existingUser) { Remove-LocalUser -SID $existingUser.SID -ErrorAction Ignore }
     if (Test-Path $existingFile) { Remove-Item $existingDir -Recurse -Force -ErrorAction Ignore }
 }
+
+# 起動の確認でできた設定と履歴。始める前に無かったことは確かめてある。
+if (Test-Path $data) { Remove-Item $data -Recurse -Force }
 
 Write-Host 'インストーラーの確認はすべて合格'

@@ -194,6 +194,30 @@ public sealed class WindowsAppSdkTermsTests
     private static string PackageFolder(JsonDocument assets) =>
         assets.RootElement.GetProperty("packageFolders").EnumerateObject().First().Name;
 
+    /// <summary>
+    /// ランタイム非同梱版（Lite）が取得・案内する Windows App Runtime の版が、参照しているパッケージと同じこと。
+    /// </summary>
+    /// <remarks>
+    /// Bootstrap は、ビルドに使った版以上のランタイムを求める。インストーラーが古い版を入れると、
+    /// 導入に成功しても起動しない。版を上げたら <c>Spellbook.iss</c> の SHA-256 も取り直す。
+    /// </remarks>
+    [Fact]
+    public void LiteUsesSameRuntimeVersion()
+    {
+        var installer = File.ReadAllText(Path.Combine(Root, "installer", "Spellbook.iss"));
+        Assert.Contains($"#define RuntimeVersion \"{Package.Version}\"", installer);
+
+        var majorMinor = Package.Version[..Package.Version.LastIndexOf('.')];
+        var readme = File.ReadAllText(Path.Combine(Root, "dist", "README-Lite.txt"));
+        Assert.Contains($"Windows App Runtime {Package.Version} 以降", readme);
+        foreach (var arch in new[] { "x64", "arm64" })
+        {
+            Assert.Contains(
+                $"https://aka.ms/windowsappsdk/{majorMinor}/{Package.Version}/windowsappruntimeinstall-{arch}.exe",
+                readme);
+        }
+    }
+
     private static string FindRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);

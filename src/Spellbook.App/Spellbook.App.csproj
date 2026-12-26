@@ -44,6 +44,12 @@
     <SelfContained>true</SelfContained>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <!--
+      ランタイム非同梱版（Lite）は `-p:SpellbookLite=true` で発行する。
+      Windows App SDK だけを共有の Windows App Runtime に任せ、.NET は Native AOT で exe に入れたまま。
+      起動時の Bootstrap が共有ランタイムを探し、無ければ導入を促す画面を出す。
+    -->
+    <WindowsAppSDKSelfContained Condition="'$(SpellbookLite)' == 'true'">false</WindowsAppSDKSelfContained>
+    <!--
       Native AOT で発行する（トリミングも有効になる）。発行には C++ のリンカーが要る。
       .NET のランタイムと Spellbook 自身のアセンブリは Spellbook.exe の 1 つに入り、
       Spellbook.dll や coreclr.dll は出ない。
@@ -57,10 +63,26 @@
     <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
   </PropertyGroup>
 
+  <!-- 同梱版と中間生成物を混ぜない。同じ場所だと、続けて発行したときに前の版の残りを使うおそれがある。 -->
+  <PropertyGroup Condition="'$(SpellbookLite)' == 'true'">
+    <IntermediateOutputPath>obj\$(Configuration)-lite\</IntermediateOutputPath>
+    <OutputPath>bin\$(Configuration)-lite\</OutputPath>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+
+  <!--
+    PublishAot が有効な復元（RID を付けた発行）では、SDK が Microsoft.DotNet.ILCompiler への参照を
+    自動で足す。RID なしの復元に無いと packages.lock.json が 2 通りになり、発行だけがロックと食い違う。
+    同じ版を参照だけして揃える（中身は使わない）。版は SDK に合わせるので、ここには書かない。
+  -->
+  <ItemGroup Condition="'$(PublishAot)' != 'true'">
+    <PackageReference Include="Microsoft.DotNet.ILCompiler" Version="$(BundledNETCoreAppPackageVersion)"
+                      IsImplicitlyDefined="true" ExcludeAssets="all" PrivateAssets="all" />
   </ItemGroup>
 
   <!--
@@ -98,6 +120,33 @@
     <ItemGroup>
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
     </ItemGroup>
+  </Target>
+
+  <!--
+    WinUI の言語リソース（各言語フォルダーの .mui）は、日本語・英語と必須の代替言語だけを発行する。
+    en-us は、2 つの DLL の MUI 構成が最終の代替言語（UltimateFallbackLanguage = en-US、外部ファイル）に
+    指定しているので必ず要る。日本語・英語以外の表示言語の Windows では、この en-us が使われる。
+    対象は用途を確かめた 2 種類のファイルだけ。ほかの .mui が増えても残す。
+    残すはずのファイルが揃わなければ発行を止める（Windows App SDK の更新で名前や置き場所が変わったとき）。
+    SpellbookTrimLanguages=false を渡すと、すべての言語を入れて発行する（容量の比較用）。
+  -->
+  <Target Name="SpellbookTrimLanguageResources" AfterTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(WindowsAppSDKSelfContained)' == 'true' and '$(SpellbookTrimLanguages)' != 'false'">
+    <ItemGroup>
+      <_SpellbookMui Include="@(ResolvedFileToPublish)"
+                     Condition="'%(Filename)%(Extension)' == 'Microsoft.ui.xaml.dll.mui' or '%(Filename)%(Extension)' == 'Microsoft.UI.Xaml.Phone.dll.mui'" />
+      <_SpellbookMui>
+        <Language>$([System.IO.Path]::GetDirectoryName('%(RelativePath)'))</Language>
+      </_SpellbookMui>
+      <_SpellbookKeptMui Include="@(_SpellbookMui)"
+                         Condition="'%(Language)' == 'ja-JP' or '%(Language)' == 'en-us' or '%(Language)' == 'en-GB'" />
+      <_SpellbookRemovedMui Include="@(_SpellbookMui)" Exclude="@(_SpellbookKeptMui)" />
+      <ResolvedFileToPublish Remove="@(_SpellbookRemovedMui)" />
+    </ItemGroup>
+    <Error Condition="'@(_SpellbookKeptMui->Count())' != '6'"
+           Text="発行に要る WinUI の言語リソースが揃わない（ja-JP・en-us・en-GB の 2 種類ずつで 6 件のはず）: @(_SpellbookKeptMui->'%(RelativePath)', ', ')" />
+    <Message Importance="high"
+             Text="WinUI の言語リソース: @(_SpellbookKeptMui->Count()) 件を残し、@(_SpellbookRemovedMui->Count()) 件を除いた" />
   </Target>
 
   <ItemGroup>

@@ -113,7 +113,10 @@
                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="domain:FavoriteEntry">
-                        <Grid ColumnSpacing="12" Padding="0,6">
+                        <Grid
+                            ColumnSpacing="12"
+                            Padding="0,6"
+                            AutomationProperties.Name="{x:Bind local:FavoriteRow.AutomationNameOf(DisplayName, Tags, TargetPath)}">
                             <Grid.ColumnDefinitions>
                                 <!-- 列は表示名・タグ・パスの 3 つ。日時も回数も持たない。 -->
                                 <ColumnDefinition Width="*" />

@@ -120,7 +120,7 @@ macOS や Linux ではビルドできません。
 必要なもの。
 
 - Windows（CI は GitHub Actions の `windows-latest`）
-- .NET 10 SDK（版は [`global.json`](global.json)）
+- .NET 10 SDK（[`global.json`](global.json) に書いてある版そのもの）
 - 配布用の発行をする場合は、Visual Studio または Build Tools の C++ ビルドツール（Native AOT のリンクに使います）
 - インストーラーを作る場合は [Inno Setup](https://jrsoftware.org/isinfo.php) 6.3 以降
 
@@ -150,6 +150,18 @@ iscc "/DAppVersion=$version" /DArch=x64 installer/Spellbook.iss
 
 ARM64 版は `-r win-arm64`・`artifacts/win-arm64`・`/DArch=arm64` に置き換えます。版は git のタグ（`v0.1.7` の形）から
 [MinVer](https://github.com/adamralph/minver) がビルド時に決めます。タグの無いコミットでは `0.1.8-alpha.0.3` のような開発版の番号になります。
+
+### ランタイム非同梱版（Lite）
+
+Windows App Runtime を同梱しない小さな版です。**配布はしていません。**試すときは自分でビルドしてください。
+起動に必要なものは [README-Lite.txt](dist/README-Lite.txt) にあります。
+
+`-p:SpellbookLite=true` で発行し、`/DLite` でインストーラーを作ります。同梱版の発行フォルダー（`artifacts/win-x64/Spellbook`）も要ります。
+
+```powershell
+dotnet publish src/Spellbook.App/Spellbook.App.csproj -c Release -r win-x64 -p:SpellbookLite=true -o artifacts/lite/win-x64/Spellbook-Lite
+iscc "/DAppVersion=$version" /DArch=x64 /DLite installer/Spellbook.iss
+```
 
 ## リポジトリの構成
 

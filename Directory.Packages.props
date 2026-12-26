@@ -24,15 +24,9 @@
     -->
     <PackageVersion Include="Microsoft.Windows.AI.MachineLearning" Version="2.5.103" />
     <PackageVersion Include="System.Numerics.Tensors" Version="9.0.0" />
-    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.10" />
-    <!--
-      Microsoft.Data.Sqlite 10.0.10 が引く SQLitePCLRaw.lib.e_sqlite3 2.1.11 には
-      既知の脆弱性（NU1903 / GHSA-2m69-gcr7-jv3q）がある。推移的ピン止めで版を上げる。
-      Microsoft.Data.Sqlite が新しい SQLitePCLRaw を引くようになったら、この行を外して確認する。
-    -->
-    <PackageVersion Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.12" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.10" />
-    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.10" />
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup Label="ビルド">
@@ -41,10 +35,10 @@
   </ItemGroup>
 
   <ItemGroup Label="テスト">
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.8.1" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
-    <PackageVersion Include="coverlet.collector" Version="10.0.1" />
+    <PackageVersion Include="coverlet.collector" Version="10.1.1" />
   </ItemGroup>
 
 </Project>

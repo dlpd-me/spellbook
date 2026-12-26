@@ -21,6 +21,26 @@ public sealed record FavoriteRow(
     string LocationText,
     bool IsMissing)
 {
+    /// <summary>スクリーンリーダーへ読ませる文字列。</summary>
+    public string AutomationName => AutomationNameOf(DisplayName, Tags, LocationText);
+
+    /// <summary>
+    /// 読み上げ名を作る。画面の並びと同じ「表示名、タグ、パス」。
+    /// </summary>
+    /// <remarks>
+    /// 行に名前が無いと、支援技術にはデータの型の <c>ToString()</c> がそのまま渡る。
+    /// メイン画面の一覧と管理画面の両方がここを通る。タグが無ければ、その分は読ませない。
+    /// </remarks>
+    public static string AutomationNameOf(
+        string displayName,
+        IReadOnlyList<string> tags,
+        string locationText)
+    {
+        ArgumentNullException.ThrowIfNull(tags);
+
+        return string.Join("、", [displayName, .. tags, locationText]);
+    }
+
     public static FavoriteRow From(FavoriteEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
